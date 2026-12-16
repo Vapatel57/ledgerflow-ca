@@ -26,6 +26,13 @@ export interface VersionDiffRow {
 
 const AMBIGUOUS_PATTERNS = ['suspense', 'diwali gift', 'unclassified', 'pending'];
 
+function matchesTokenPattern(text: string, pattern: string): boolean {
+  if (!text || !pattern) return false;
+  const escaped = pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(`(?:^|[^a-z0-9-])${escaped}(?:$|[^a-z0-9-])`, 'i');
+  return re.test(text);
+}
+
 export function classifyLedgerWithRules(
   ledgerName: string,
   tallyGroup: string,
@@ -59,14 +66,14 @@ export function classifyLedgerWithRules(
   for (const r of clientRules) {
     const mp = r.matchPattern.trim().toLowerCase();
     const gp = r.tallyGroupPattern.trim().toLowerCase();
-    if (mp && normLedger.includes(mp)) {
+    if (mp && (normLedger === mp || matchesTokenPattern(normLedger, mp))) {
       return {
         mappedHead: r.targetHead,
         mappedSubHead: r.targetSubHead,
         confidence: 'User-Mapped',
       };
     }
-    if (gp && normGroup && normGroup.includes(gp)) {
+    if (gp && normGroup && matchesTokenPattern(normGroup, gp)) {
       return {
         mappedHead: r.targetHead,
         mappedSubHead: r.targetSubHead,
@@ -88,14 +95,14 @@ export function classifyLedgerWithRules(
   for (const r of globalRules) {
     const mp = r.matchPattern.trim().toLowerCase();
     const gp = r.tallyGroupPattern.trim().toLowerCase();
-    if (gp && normGroup && normGroup.includes(gp)) {
+    if (gp && normGroup && matchesTokenPattern(normGroup, gp)) {
       return {
         mappedHead: r.targetHead,
         mappedSubHead: r.targetSubHead,
         confidence: 'Auto-Mapped',
       };
     }
-    if (mp && normLedger.includes(mp)) {
+    if (mp && matchesTokenPattern(normLedger, mp)) {
       return {
         mappedHead: r.targetHead,
         mappedSubHead: r.targetSubHead,

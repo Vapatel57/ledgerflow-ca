@@ -18,14 +18,14 @@ export const INDIAN_TALLY_MAPPING_DICTIONARY: MappingRule[] = [
   // --- Explicit Ambiguous / Unclassified exclusions handled before rules ---
   // 1. Capital & Owners' Funds / Equity (Specific before generic)
   {
-    keywords: ['drawings', 'drawing a/c', 'partner drawings', 'proprietor drawings'],
+    keywords: ['drawings', 'drawing a/c', 'partner drawings', 'partners drawings', 'proprietor drawings'],
     target: 'both',
     head: "Owners' Funds / Equity",
     subHead: 'Capital Account',
     priority: 100,
   },
   {
-    keywords: ['capital account', 'partner capital', 'partners capital', 'proprietor capital', 'share capital', 'equity capital'],
+    keywords: ['capital account', 'partner capital', 'partners capital', 'designated partners contribution', 'proprietor capital', 'share capital', 'equity capital'],
     target: 'both',
     head: "Owners' Funds / Equity",
     subHead: 'Capital Account',
@@ -52,7 +52,7 @@ export const INDIAN_TALLY_MAPPING_DICTIONARY: MappingRule[] = [
     target: 'both',
     head: 'Non-Current Liabilities',
     subHead: 'Long-Term Borrowings',
-    priority: 94,
+    priority: 95,
   },
 
   // 3. Current Liabilities
@@ -68,14 +68,14 @@ export const INDIAN_TALLY_MAPPING_DICTIONARY: MappingRule[] = [
     target: 'both',
     head: 'Current Liabilities',
     subHead: 'Trade Payables (MSME / Others)',
-    priority: 90,
+    priority: 93,
   },
   {
-    keywords: ['cgst payable', 'sgst payable', 'igst payable', 'gst payable', 'duties & taxes', 'tds payable', 'tcs payable', 'epf payable', 'esic payable', 'pf payable', 'pt payable', 'professional tax', 'audit fees payable', 'expenses payable', 'salary payable', 'wages payable', 'electricity payable', 'outstanding salary', 'outstanding expenses', 'outstanding', 'advance from customer', 'other current liabilities'],
+    keywords: ['cgst payable', 'sgst payable', 'igst payable', 'gst payable', 'duties & taxes', 'tds payable', 'tcs payable', 'epf payable', 'esic payable', 'pf payable', 'pt payable', 'professional tax', 'audit fees payable', 'expenses payable', 'salary payable', 'wages payable', 'electricity payable', 'outstanding salary', 'outstanding expenses', 'advance from customer', 'other current liabilities'],
     target: 'both',
     head: 'Current Liabilities',
     subHead: 'Other Current Liabilities',
-    priority: 88,
+    priority: 98,
   },
   {
     keywords: ['provisions', 'provision for tax', 'provision for expenses', 'provision for gratuity', 'provision for leave', 'short-term provisions', 'short term provisions'],
@@ -117,11 +117,18 @@ export const INDIAN_TALLY_MAPPING_DICTIONARY: MappingRule[] = [
 
   // 5. Current Assets
   {
-    keywords: ['closing stock', 'closing inventory', 'stock-in-hand', 'stock in hand', 'inventories', 'raw material', 'work-in-progress', 'finished goods', 'packing material stock'],
+    keywords: ['closing stock', 'closing inventory', 'stock-in-hand', 'stock in hand', 'inventories'],
     target: 'both',
     head: 'Current Assets',
     subHead: 'Inventories',
-    priority: 95,
+    priority: 97,
+  },
+  {
+    keywords: ['raw material', 'work-in-progress', 'finished goods', 'packing material stock'],
+    target: 'both',
+    head: 'Current Assets',
+    subHead: 'Inventories',
+    priority: 85,
   },
   {
     keywords: ['sundry debtors', 'trade receivables', 'accounts receivable', 'debtors'],
@@ -154,27 +161,27 @@ export const INDIAN_TALLY_MAPPING_DICTIONARY: MappingRule[] = [
 
   // 6. Income
   {
-    keywords: ['sales accounts', 'sales - domestic', 'sales - export', 'domestic sales', 'export sales', 'sale of goods', 'sale of services', 'revenue from operations', 'direct incomes', 'direct income', 'consultancy revenue', 'consultancy fees', 'job work income'],
+    keywords: ['sales accounts', 'sales revenue', 'sales returns', 'sales - domestic', 'sales - export', 'domestic sales', 'export sales', 'sale of goods', 'sale of services', 'revenue from operations', 'direct incomes', 'direct income', 'consultancy revenue', 'consultancy fees', 'job work income'],
     target: 'both',
     head: 'Income',
     subHead: 'Revenue from Operations',
-    priority: 92,
+    priority: 93,
   },
   {
-    keywords: ['indirect incomes', 'interest on fd', 'interest received', 'dividend received', 'discount received', 'commission received', 'scrap sales', 'misc income', 'other income'],
+    keywords: ['indirect incomes', 'interest income', 'interest on fd', 'interest received', 'dividend received', 'discount received', 'commission received', 'scrap sales', 'misc income', 'other income'],
     target: 'both',
     head: 'Income',
     subHead: 'Other Income',
-    priority: 88,
+    priority: 92,
   },
 
   // 7. Expenses
   {
-    keywords: ['purchase accounts', 'purchases', 'raw material consumed', 'freight inward', 'carriage inward', 'direct expenses', 'customs duty', 'clearing charges', 'import purchases'],
+    keywords: ['purchase accounts', 'purchases', 'purchase returns', 'raw material consumed', 'freight inward', 'carriage inward', 'direct expenses', 'customs duty', 'clearing charges', 'import purchases'],
     target: 'both',
     head: 'Expenses',
     subHead: 'Cost of Materials / Purchases',
-    priority: 90,
+    priority: 96,
   },
   {
     keywords: ['changes in inventories', 'increase/decrease in stock', 'opening stock'],
@@ -184,7 +191,7 @@ export const INDIAN_TALLY_MAPPING_DICTIONARY: MappingRule[] = [
     priority: 90,
   },
   {
-    keywords: ['salaries & wages', 'salary', 'salaries', 'wages', 'partner remuneration', 'partners remuneration', 'director remuneration', 'bonus', 'staff welfare', 'employer contribution to pf', 'gratuity expense'],
+    keywords: ['salaries & wages', 'salaries and wages', 'salary', 'salaries', 'wages', 'partner remuneration', 'partners remuneration', 'director remuneration', 'bonus', 'staff welfare', 'employer contribution to pf', 'gratuity expense'],
     target: 'both',
     head: 'Expenses',
     subHead: 'Employee Benefit Expenses',
@@ -195,7 +202,7 @@ export const INDIAN_TALLY_MAPPING_DICTIONARY: MappingRule[] = [
     target: 'both',
     head: 'Expenses',
     subHead: 'Finance Costs',
-    priority: 96,
+    priority: 97,
   },
   {
     keywords: ['depreciation expense', 'depreciation', 'amortisation'],
@@ -241,6 +248,13 @@ export const INDIAN_TALLY_MAPPING_DICTIONARY: MappingRule[] = [
 
 const AMBIGUOUS_PATTERNS = ['suspense', 'diwali gift', 'unclassified', 'pending'];
 
+function matchesTokenPattern(text: string, pattern: string): boolean {
+  if (!text || !pattern) return false;
+  const escaped = pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(`(?:^|[^a-z0-9-])${escaped}(?:$|[^a-z0-9-])`, 'i');
+  return re.test(text);
+}
+
 export function autoMapLedger(
   ledgerName: string,
   tallyGroup: string
@@ -259,19 +273,19 @@ export function autoMapLedger(
     (a, b) => (b.priority ?? 50) - (a.priority ?? 50)
   );
 
-  // First pass: check Tally Group + Ledger Name against sorted rules
+  // First pass: check Tally Group + Ledger Name against sorted rules with token boundaries
   for (const rule of sortedRules) {
     for (const kw of rule.keywords) {
       if (
         (rule.target === 'group' || rule.target === 'both') &&
         normGroup &&
-        normGroup.includes(kw)
+        matchesTokenPattern(normGroup, kw)
       ) {
         return { head: rule.head, subHead: rule.subHead, matchedKeyword: kw };
       }
       if (
         (rule.target === 'ledger' || rule.target === 'both') &&
-        normLedger.includes(kw)
+        matchesTokenPattern(normLedger, kw)
       ) {
         return { head: rule.head, subHead: rule.subHead, matchedKeyword: kw };
       }
