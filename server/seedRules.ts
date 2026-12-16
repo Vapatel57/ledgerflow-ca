@@ -6,12 +6,15 @@ import { INDIAN_TALLY_MAPPING_DICTIONARY } from '../src/data/mappingDictionary';
  * These are deterministic accounting classification rules (not sample client data).
  */
 export async function ensureGlobalMappingRules(prisma: PrismaClient): Promise<void> {
-  const existingCount = await prisma.mappingRule.count({
+  const existingGlobal = await prisma.mappingRule.findMany({
     where: { clientId: null },
   });
-  if (existingCount > 0) return;
+  const byKey = new Map<string, (typeof existingGlobal)[number]>();
+  for (const r of existingGlobal) {
+    byKey.set(`${r.matchPattern}|${r.tallyGroupPattern}`, r);
+  }
 
-  const rulesData: {
+  const toCreate: {
     clientId: null;
     matchPattern: string;
     tallyGroupPattern: string;
@@ -21,17 +24,39 @@ export async function ensureGlobalMappingRules(prisma: PrismaClient): Promise<vo
   }[] = [];
 
   for (const rule of INDIAN_TALLY_MAPPING_DICTIONARY) {
+    const priority = rule.priority ?? 50;
     for (const kw of rule.keywords) {
-      rulesData.push({
-        clientId: null,
-        matchPattern: rule.target === 'group' ? '' : kw,
-        tallyGroupPattern: rule.target === 'ledger' ? '' : kw,
-        targetHead: rule.head,
-        targetSubHead: rule.subHead,
-        priority: rule.priority ?? 50,
-      });
+      const mp = rule.target === 'group' ? '' : kw;
+      const gp = rule.target === 'ledger' ? '' : kw;
+      const key = `${mp}|${gp}`;
+      const existing = byKey.get(key);
+      if (!existing) {
+        toCreate.push({
+          clientId: null,
+          matchPattern: mp,
+          tallyGroupPattern: gp,
+          targetHead: rule.head,
+          targetSubHead: rule.subHead,
+          priority,
+        });
+      } else if (
+        existing.priority !== priority ||
+        existing.targetHead !== rule.head ||
+        existing.targetSubHead !== rule.subHead
+      ) {
+        await prisma.mappingRule.update({
+          where: { id: existing.id },
+          data: {
+            targetHead: rule.head,
+            targetSubHead: rule.subHead,
+            priority,
+          },
+        });
+      }
     }
   }
 
-  await prisma.mappingRule.createMany({ data: rulesData });
+  if (toCreate.length > 0) {
+    await prisma.mappingRule.createMany({ data: toCreate });
+  }
 }

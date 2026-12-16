@@ -52,7 +52,7 @@ export const INDIAN_TALLY_MAPPING_DICTIONARY: MappingRule[] = [
     target: 'both',
     head: 'Non-Current Liabilities',
     subHead: 'Long-Term Borrowings',
-    priority: 90,
+    priority: 94,
   },
 
   // 3. Current Liabilities
@@ -71,7 +71,7 @@ export const INDIAN_TALLY_MAPPING_DICTIONARY: MappingRule[] = [
     priority: 90,
   },
   {
-    keywords: ['cgst payable', 'sgst payable', 'igst payable', 'gst payable', 'duties & taxes', 'tds payable', 'tcs payable', 'epf payable', 'esic payable', 'pf payable', 'pt payable', 'professional tax', 'audit fees payable', 'expenses payable', 'salary payable', 'wages payable', 'electricity payable', 'advance from customer', 'other current liabilities'],
+    keywords: ['cgst payable', 'sgst payable', 'igst payable', 'gst payable', 'duties & taxes', 'tds payable', 'tcs payable', 'epf payable', 'esic payable', 'pf payable', 'pt payable', 'professional tax', 'audit fees payable', 'expenses payable', 'salary payable', 'wages payable', 'electricity payable', 'outstanding salary', 'outstanding expenses', 'outstanding', 'advance from customer', 'other current liabilities'],
     target: 'both',
     head: 'Current Liabilities',
     subHead: 'Other Current Liabilities',
@@ -117,7 +117,7 @@ export const INDIAN_TALLY_MAPPING_DICTIONARY: MappingRule[] = [
 
   // 5. Current Assets
   {
-    keywords: ['closing stock', 'stock-in-hand', 'stock in hand', 'inventories', 'raw material', 'work-in-progress', 'finished goods', 'packing material stock'],
+    keywords: ['closing stock', 'closing inventory', 'stock-in-hand', 'stock in hand', 'inventories', 'raw material', 'work-in-progress', 'finished goods', 'packing material stock'],
     target: 'both',
     head: 'Current Assets',
     subHead: 'Inventories',
@@ -154,7 +154,7 @@ export const INDIAN_TALLY_MAPPING_DICTIONARY: MappingRule[] = [
 
   // 6. Income
   {
-    keywords: ['sales accounts', 'sales - domestic', 'sales - export', 'domestic sales', 'export sales', 'sale of goods', 'sale of services', 'revenue from operations', 'job work income', 'consultancy fees'],
+    keywords: ['sales accounts', 'sales - domestic', 'sales - export', 'domestic sales', 'export sales', 'sale of goods', 'sale of services', 'revenue from operations', 'direct incomes', 'direct income', 'consultancy revenue', 'consultancy fees', 'job work income'],
     target: 'both',
     head: 'Income',
     subHead: 'Revenue from Operations',
@@ -191,11 +191,11 @@ export const INDIAN_TALLY_MAPPING_DICTIONARY: MappingRule[] = [
     priority: 90,
   },
   {
-    keywords: ['bank charges', 'interest on term loan', 'interest on loan', 'interest on cc', 'loan processing fees', 'finance cost'],
+    keywords: ['bank charges', 'interest on term loan', 'interest on loan', 'interest on cc', 'loan processing fees', 'finance costs', 'finance cost'],
     target: 'both',
     head: 'Expenses',
     subHead: 'Finance Costs',
-    priority: 90,
+    priority: 96,
   },
   {
     keywords: ['depreciation expense', 'depreciation', 'amortisation'],
