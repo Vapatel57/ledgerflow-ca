@@ -120,6 +120,17 @@ export const api = {
       { method: 'DELETE' }
     ),
 
+  attachPrevYear: (
+    versionId: string,
+    payload: { sourceFyId?: string; rows?: IncomingLedgerPayload[] }
+  ) =>
+    requestJson<
+      ImportVersionResponse & { matchedCount: number; pyOnlyAddedCount: number }
+    >(`/api/versions/${versionId}/attach-prev-year`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
   importTrialBalance: (
     fyId: string,
     sourceType: string,

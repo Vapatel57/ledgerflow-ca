@@ -113,6 +113,9 @@ export function App() {
   // Modals
   const [spreadsheetPreview, setSpreadsheetPreview] =
     useState<SpreadsheetPreviewData | null>(null);
+  const [spreadsheetMode, setSpreadsheetMode] = useState<'cy' | 'py'>('cy');
+  const [attachingPy, setAttachingPy] = useState(false);
+  const [pyAttachNotice, setPyAttachNotice] = useState<string | null>(null);
   const [tallyBridgeError, setTallyBridgeError] = useState<string | null>(null);
   const [showAdjustmentModal, setShowAdjustmentModal] = useState(false);
 
@@ -445,12 +448,62 @@ export function App() {
   const handleSelectSpreadsheetFile = async (file: File) => {
     try {
       setUploadError(null);
+      setSpreadsheetMode('cy');
       const preview = await readSpreadsheetForMapping(file);
       setSpreadsheetPreview(preview);
     } catch (err) {
       setUploadError(
         err instanceof Error ? err.message : 'Failed to read Excel/CSV file.'
       );
+    }
+  };
+
+  const handleSelectPySpreadsheetFile = async (file: File) => {
+    try {
+      setUploadError(null);
+      setSpreadsheetMode('py');
+      const preview = await readSpreadsheetForMapping(file);
+      setSpreadsheetPreview(preview);
+    } catch (err) {
+      setUploadError(
+        err instanceof Error ? err.message : 'Failed to read Previous Year Excel/CSV file.'
+      );
+    }
+  };
+
+  const prevFyWorkspace = useMemo(() => {
+    if (!activeClient || !activeFy) return null;
+    const otherFys = activeClient.financialYears.filter(
+      (f) => f.id !== activeFy.id && (f.versions?.length ?? 0) > 0
+    );
+    if (!otherFys.length) return null;
+    return (
+      otherFys.find(
+        (f) =>
+          f.currentFyLabel.trim() === entityConfig.previousFy.trim()
+      ) ?? otherFys[0]
+    );
+  }, [activeClient, activeFy, entityConfig.previousFy]);
+
+  const handlePullFromPrevFy = async (sourceFyId: string) => {
+    if (!activeVersion) return;
+    try {
+      setAttachingPy(true);
+      setUploadError(null);
+      const res = await api.attachPrevYear(activeVersion.id, { sourceFyId });
+      setActiveVersion(res.version);
+      setPrevVersionNumber(res.prevVersionNumber);
+      setDiffRows(res.diff);
+      setPyAttachNotice(
+        `Linked ${res.matchedCount} matched ledgers & ${res.pyOnlyAddedCount} PY-only ledgers.`
+      );
+      setTimeout(() => setPyAttachNotice(null), 5000);
+    } catch (err) {
+      setUploadError(
+        err instanceof Error ? err.message : 'Failed to pull Previous Year balances.'
+      );
+    } finally {
+      setAttachingPy(false);
     }
   };
 
@@ -701,6 +754,11 @@ export function App() {
             syncingTally={syncingTally}
             onSyncTally={handleSyncTally}
             onSelectSpreadsheetFile={handleSelectSpreadsheetFile}
+            onSelectPySpreadsheetFile={handleSelectPySpreadsheetFile}
+            onPullFromPrevFy={handlePullFromPrevFy}
+            prevFyWorkspace={prevFyWorkspace}
+            attachingPy={attachingPy}
+            pyAttachNotice={pyAttachNotice}
             onSelectXmlFile={handleSelectXmlFile}
             onUpdateMapping={handleUpdateMapping}
             onOpenAdjustmentModal={() => setShowAdjustmentModal(true)}
@@ -848,7 +906,25 @@ export function App() {
           preview={spreadsheetPreview}
           onCancel={() => setSpreadsheetPreview(null)}
           onConfirm={async (mappedRows) => {
-            await commitImportedRows('Excel/CSV', mappedRows);
+            if (spreadsheetMode === 'py' && activeVersion) {
+              setAttachingPy(true);
+              try {
+                const res = await api.attachPrevYear(activeVersion.id, {
+                  rows: mappedRows,
+                });
+                setActiveVersion(res.version);
+                setPrevVersionNumber(res.prevVersionNumber);
+                setDiffRows(res.diff);
+                setPyAttachNotice(
+                  `Uploaded PY Excel: ${res.matchedCount} matched & ${res.pyOnlyAddedCount} PY-only ledgers linked.`
+                );
+                setTimeout(() => setPyAttachNotice(null), 5000);
+              } finally {
+                setAttachingPy(false);
+              }
+            } else {
+              await commitImportedRows('Excel/CSV', mappedRows);
+            }
             setSpreadsheetPreview(null);
           }}
         />

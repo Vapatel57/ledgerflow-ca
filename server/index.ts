@@ -394,6 +394,255 @@ app.post('/api/financial-years/:fyId/sync-tally', async (req, res) => {
   }
 });
 
+// Attach or pull Previous Year comparative balances onto an existing TrialBalanceVersion
+app.post('/api/versions/:versionId/attach-prev-year', async (req, res) => {
+  try {
+    const { sourceFyId, rows } = req.body as {
+      sourceFyId?: string;
+      rows?: IncomingLedgerRow[];
+    };
+
+    const version = await prisma.trialBalanceVersion.findUnique({
+      where: { id: req.params.versionId },
+      include: {
+        financialYear: true,
+        ledgers: true,
+      },
+    });
+    if (!version) {
+      res.status(404).json({ error: 'TrialBalanceVersion not found.' });
+      return;
+    }
+
+    type NormalizedPyEntry = {
+      ledgerName: string;
+      tallyGroup: string;
+      pyMag: number;
+      pyType: 'Dr' | 'Cr';
+      mappedHead?: string;
+      mappedSubHead?: string;
+      confidence?: string;
+    };
+
+    const normalizedPy: NormalizedPyEntry[] = [];
+
+    if (sourceFyId) {
+      const sourceFy = await prisma.financialYear.findUnique({
+        where: { id: sourceFyId },
+        include: {
+          versions: {
+            orderBy: { versionNumber: 'desc' },
+            take: 1,
+            include: { ledgers: true },
+          },
+        },
+      });
+      if (!sourceFy || !sourceFy.versions[0]) {
+        res.status(400).json({
+          error: 'No Trial Balance version found in the selected Previous Financial Year.',
+        });
+        return;
+      }
+      for (const l of sourceFy.versions[0].ledgers) {
+        normalizedPy.push({
+          ledgerName: l.ledgerName.trim(),
+          tallyGroup: l.tallyGroup.trim(),
+          pyMag: Math.abs(l.closingBalance || 0),
+          pyType: l.closingType === 'Cr' ? 'Cr' : 'Dr',
+          mappedHead: l.mappedHead,
+          mappedSubHead: l.mappedSubHead,
+          confidence: l.confidence,
+        });
+      }
+    } else if (Array.isArray(rows) && rows.length > 0) {
+      for (const r of rows) {
+        normalizedPy.push({
+          ledgerName: r.ledgerName.trim(),
+          tallyGroup: (r.tallyGroup || '').trim(),
+          pyMag: Math.abs(Number(r.closingBalance) || 0),
+          pyType: r.closingType === 'Cr' ? 'Cr' : 'Dr',
+        });
+      }
+    } else {
+      res.status(400).json({
+        error: 'Provide either sourceFyId or previous year ledger rows.',
+      });
+      return;
+    }
+
+    // Aggregate duplicates by normalized ledgerName just in case
+    const pyByKey = new Map<
+      string,
+      {
+        ledgerName: string;
+        tallyGroup: string;
+        signed: number;
+        mappedHead?: string;
+        mappedSubHead?: string;
+        confidence?: string;
+      }
+    >();
+    for (const p of normalizedPy) {
+      const key = p.ledgerName.toLowerCase();
+      const signed = p.pyType === 'Cr' ? -p.pyMag : p.pyMag;
+      const existing = pyByKey.get(key);
+      if (existing) {
+        existing.signed += signed;
+      } else {
+        pyByKey.set(key, {
+          ledgerName: p.ledgerName,
+          tallyGroup: p.tallyGroup,
+          signed,
+          mappedHead: p.mappedHead,
+          mappedSubHead: p.mappedSubHead,
+          confidence: p.confidence,
+        });
+      }
+    }
+
+    const rules = await prisma.mappingRule.findMany({
+      where: {
+        OR: [{ clientId: version.financialYear.clientId }, { clientId: null }],
+      },
+    });
+    const emptyPrevMap = new Map<string, LedgerEntry>();
+
+    // Separate existing CY rows vs old PY-only placeholder rows
+    const oldPlaceholderIds: string[] = [];
+    const cyLedgers: LedgerEntry[] = [];
+    for (const l of version.ledgers) {
+      if (
+        Math.abs(l.closingBalance) < 0.005 &&
+        Math.abs(l.openingBalance) < 0.005 &&
+        Math.abs(l.debit) < 0.005 &&
+        Math.abs(l.credit) < 0.005
+      ) {
+        oldPlaceholderIds.push(l.id);
+      } else {
+        cyLedgers.push(l);
+      }
+    }
+
+    const matchedKeys = new Set<string>();
+    let matchedCount = 0;
+
+    const pyOnlyToCreate: Array<{
+      versionId: string;
+      ledgerName: string;
+      tallyGroup: string;
+      openingBalance: number;
+      debit: number;
+      credit: number;
+      closingBalance: number;
+      closingType: string;
+      prevYearClosing: number;
+      prevYearType: string;
+      mappedHead: string;
+      mappedSubHead: string;
+      confidence: string;
+    }> = [];
+
+    const cyUpdates = cyLedgers.map((l) => {
+      const key = l.ledgerName.trim().toLowerCase();
+      const match = pyByKey.get(key);
+      if (match) {
+        matchedKeys.add(key);
+        matchedCount++;
+        const pyMag = Math.abs(match.signed);
+        const pyType: 'Dr' | 'Cr' = match.signed < 0 ? 'Cr' : 'Dr';
+        return { id: l.id, prevYearClosing: pyMag, prevYearType: pyType };
+      }
+      return { id: l.id, prevYearClosing: 0, prevYearType: 'Dr' as const };
+    });
+
+    for (const [key, pyEntry] of pyByKey.entries()) {
+      if (matchedKeys.has(key)) continue;
+      const pyMag = Math.abs(pyEntry.signed);
+      if (pyMag < 0.01) continue;
+      const pyType: 'Dr' | 'Cr' = pyEntry.signed < 0 ? 'Cr' : 'Dr';
+
+      const mapped =
+        pyEntry.mappedHead && pyEntry.mappedSubHead && pyEntry.confidence !== 'Unmapped'
+          ? {
+              mappedHead: pyEntry.mappedHead,
+              mappedSubHead: pyEntry.mappedSubHead,
+              confidence: pyEntry.confidence || 'User-Mapped',
+            }
+          : classifyLedgerWithRules(
+              pyEntry.ledgerName,
+              pyEntry.tallyGroup,
+              rules,
+              emptyPrevMap
+            );
+
+      pyOnlyToCreate.push({
+        versionId: version.id,
+        ledgerName: pyEntry.ledgerName,
+        tallyGroup: pyEntry.tallyGroup,
+        openingBalance: 0,
+        debit: 0,
+        credit: 0,
+        closingBalance: 0,
+        closingType: 'Dr',
+        prevYearClosing: pyMag,
+        prevYearType: pyType,
+        mappedHead: mapped.mappedHead,
+        mappedSubHead: mapped.mappedSubHead,
+        confidence: mapped.confidence,
+      });
+    }
+
+    const updatedVersion = await prisma.$transaction(async (tx) => {
+      if (oldPlaceholderIds.length > 0) {
+        await tx.ledgerEntry.deleteMany({
+          where: { id: { in: oldPlaceholderIds } },
+        });
+      }
+      for (const u of cyUpdates) {
+        await tx.ledgerEntry.update({
+          where: { id: u.id },
+          data: {
+            prevYearClosing: u.prevYearClosing,
+            prevYearType: u.prevYearType,
+          },
+        });
+      }
+      if (pyOnlyToCreate.length > 0) {
+        await tx.ledgerEntry.createMany({ data: pyOnlyToCreate });
+      }
+      return tx.trialBalanceVersion.findUniqueOrThrow({
+        where: { id: version.id },
+        include: { ledgers: true },
+      });
+    });
+
+    const prevVersion = await prisma.trialBalanceVersion.findFirst({
+      where: {
+        financialYearId: updatedVersion.financialYearId,
+        versionNumber: { lt: updatedVersion.versionNumber },
+      },
+      orderBy: { versionNumber: 'desc' },
+      include: { ledgers: true },
+    });
+
+    const diff = prevVersion
+      ? computeVersionDiff(updatedVersion.ledgers, prevVersion.ledgers)
+      : [];
+
+    res.json({
+      version: updatedVersion,
+      prevVersionNumber: prevVersion?.versionNumber ?? null,
+      diff,
+      matchedCount,
+      pyOnlyAddedCount: pyOnlyToCreate.length,
+    });
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : 'Failed to attach previous year balances.',
+    });
+  }
+});
+
 // Add balanced Manual Adjustment / Closing Stock pair onto an existing TrialBalanceVersion
 app.post('/api/versions/:versionId/adjustments', async (req, res) => {
   try {

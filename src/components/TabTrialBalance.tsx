@@ -11,10 +11,12 @@ import {
   ArrowRight,
   DatabaseZap,
   PlusCircle,
+  History,
 } from 'lucide-react';
 import {
   ALL_HEADS,
   EntityConfig,
+  FinancialYearRecord,
   HEAD_SUBHEAD_MAP,
   HeadType,
   SubHeadType,
@@ -30,6 +32,11 @@ interface TabTrialBalanceProps {
   syncingTally: boolean;
   onSyncTally: () => Promise<void>;
   onSelectSpreadsheetFile: (file: File) => Promise<void>;
+  onSelectPySpreadsheetFile: (file: File) => Promise<void>;
+  onPullFromPrevFy: (sourceFyId: string) => Promise<void>;
+  prevFyWorkspace: FinancialYearRecord | null;
+  attachingPy: boolean;
+  pyAttachNotice: string | null;
   onSelectXmlFile: (file: File) => Promise<void>;
   onUpdateMapping: (
     id: string,
@@ -52,6 +59,11 @@ export const TabTrialBalance: React.FC<TabTrialBalanceProps> = ({
   syncingTally,
   onSyncTally,
   onSelectSpreadsheetFile,
+  onSelectPySpreadsheetFile,
+  onPullFromPrevFy,
+  prevFyWorkspace,
+  attachingPy,
+  pyAttachNotice,
   onSelectXmlFile,
   onUpdateMapping,
   onOpenAdjustmentModal,
@@ -60,6 +72,7 @@ export const TabTrialBalance: React.FC<TabTrialBalanceProps> = ({
   uploadError,
 }) => {
   const excelInputRef = useRef<HTMLInputElement>(null);
+  const pyExcelInputRef = useRef<HTMLInputElement>(null);
   const xmlInputRef = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState('');
   const [filterMode, setFilterMode] = useState<FilterMode>('all');
@@ -345,6 +358,73 @@ export const TabTrialBalance: React.FC<TabTrialBalanceProps> = ({
               </div>
             </div>
           </div>
+
+          {/* Previous Year Comparative Link / Upload Bar */}
+          {hasActiveVersion && (
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-indigo-200 bg-indigo-50/40 px-4 py-3">
+              <div className="flex items-start gap-2.5 text-xs">
+                <History className="h-4 w-4 text-indigo-600 shrink-0 mt-0.5" />
+                <div>
+                  <div className="font-bold text-slate-900">
+                    Previous Year ({config.previousFy}) Comparative Figures
+                    {tbTotals.pyClosingDr > 0 || tbTotals.pyClosingCr > 0 ? (
+                      <span className="ml-2 inline-flex rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                        Loaded: Dr ₹{new Intl.NumberFormat('en-IN').format(Math.round(tbTotals.pyClosingDr))}
+                      </span>
+                    ) : (
+                      <span className="ml-2 inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                        Not Loaded Yet
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-slate-600 mt-0.5">
+                    {pyAttachNotice
+                      ? pyAttachNotice
+                      : `Link balances from your ${config.previousFy} workspace or upload a standalone Previous Year Trial Balance Excel/CSV to populate the ${config.previousFy} comparative column, Cash Flow & YoY Ratios.`}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
+                {prevFyWorkspace && (
+                  <button
+                    type="button"
+                    disabled={attachingPy}
+                    onClick={() => onPullFromPrevFy(prevFyWorkspace.id)}
+                    className="min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
+                  >
+                    <History className="h-3.5 w-3.5" />
+                    <span>
+                      {attachingPy
+                        ? 'Linking PY...'
+                        : `Pull PY from FY ${prevFyWorkspace.currentFyLabel}`}
+                    </span>
+                  </button>
+                )}
+
+                <input
+                  ref={pyExcelInputRef}
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  onChange={async (e) => {
+                    const f = e.target.files?.[0];
+                    if (f) await onSelectPySpreadsheetFile(f);
+                    e.target.value = '';
+                  }}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  disabled={attachingPy}
+                  onClick={() => pyExcelInputRef.current?.click()}
+                  className="min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-indigo-300 bg-white px-3 py-1.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-50 disabled:opacity-50 cursor-pointer"
+                >
+                  <FileSpreadsheet className="h-3.5 w-3.5 text-indigo-600" />
+                  <span>Upload PY Excel ({config.previousFy})</span>
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Search, Filter & Rule Learning Scope */}
           <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 sm:px-4 sm:py-2.5">
