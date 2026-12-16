@@ -220,7 +220,47 @@ export const ALL_HEADS: HeadType[] = [
   'Expenses',
 ];
 
-export type ActiveTab = 'tb' | 'statements' | 'notes' | 'diff' | 'audit';
+export type ActiveTab =
+  | 'tb'
+  | 'statements'
+  | 'notes'
+  | 'consolidation'
+  | 'itr'
+  | 'diff'
+  | 'audit';
+
+export type ConsolidationUnitType = 'Head Office' | 'Branch' | 'Subsidiary';
+
+export interface ConsolidationUnitRecord {
+  id: string;
+  financialYearId: string;
+  unitName: string;
+  unitCodeOrGstin: string;
+  unitType: ConsolidationUnitType | string;
+  ledgersJson: string;
+  totalDebit: number;
+  totalCredit: number;
+  createdAt: string;
+}
+
+export type EliminationType =
+  | 'Inter-Branch Control'
+  | 'Inter-Company Loan'
+  | 'Inter-Unit Sales/Purchases'
+  | 'Other';
+
+export interface ConsolidationEliminationRecord {
+  id: string;
+  financialYearId: string;
+  description: string;
+  debitUnitId: string;
+  debitLedgerName: string;
+  creditUnitId: string;
+  creditLedgerName: string;
+  amount: number;
+  eliminationType: EliminationType | string;
+  createdAt: string;
+}
 
 export function ledgerRecordToRow(entry: LedgerEntryRecord): TrialBalanceRow {
   const closingSigned =

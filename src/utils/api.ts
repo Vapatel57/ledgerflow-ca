@@ -1,5 +1,7 @@
 import {
   ClientRecord,
+  ConsolidationEliminationRecord,
+  ConsolidationUnitRecord,
   DisclosureRecord,
   FinancialYearRecord,
   LedgerEntryRecord,
@@ -189,4 +191,74 @@ export const api = {
         body: JSON.stringify({ jsonData }),
       }
     ),
+
+  getConsolidation: (fyId: string) =>
+    requestJson<{
+      units: ConsolidationUnitRecord[];
+      eliminations: ConsolidationEliminationRecord[];
+    }>(`/api/financial-years/${fyId}/consolidation`),
+
+  saveConsolidationUnit: (
+    fyId: string,
+    payload: {
+      unitName: string;
+      unitCodeOrGstin?: string;
+      unitType?: string;
+      rows: IncomingLedgerPayload[];
+    }
+  ) =>
+    requestJson<ConsolidationUnitRecord>(
+      `/api/financial-years/${fyId}/consolidation/units`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    ),
+
+  mapConsolidationUnitLedger: (
+    unitId: string,
+    payload: {
+      ledgerId: string;
+      mappedHead: string;
+      mappedSubHead: string;
+      saveRuleScope?: 'client' | 'global' | 'none';
+    }
+  ) =>
+    requestJson<ConsolidationUnitRecord>(
+      `/api/consolidation/units/${unitId}/map`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      }
+    ),
+
+  deleteConsolidationUnit: (unitId: string) =>
+    requestJson<{ deleted: boolean }>(`/api/consolidation/units/${unitId}`, {
+      method: 'DELETE',
+    }),
+
+  createConsolidationElimination: (
+    fyId: string,
+    payload: {
+      description: string;
+      debitUnitId: string;
+      debitLedgerName: string;
+      creditUnitId: string;
+      creditLedgerName: string;
+      amount: number;
+      eliminationType: string;
+    }
+  ) =>
+    requestJson<ConsolidationEliminationRecord>(
+      `/api/financial-years/${fyId}/consolidation/eliminations`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    ),
+
+  deleteConsolidationElimination: (id: string) =>
+    requestJson<{ deleted: boolean }>(`/api/consolidation/eliminations/${id}`, {
+      method: 'DELETE',
+    }),
 };

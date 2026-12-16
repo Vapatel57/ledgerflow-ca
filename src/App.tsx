@@ -5,10 +5,14 @@ import {
   ListOrdered,
   GitCompare,
   ClipboardCheck,
+  GitMerge,
+  FileText,
 } from 'lucide-react';
 import {
   ActiveTab,
   ClientRecord,
+  ConsolidationEliminationRecord,
+  ConsolidationUnitRecord,
   ConstitutionType,
   DisclosureRecord,
   EntityConfig,
@@ -35,12 +39,16 @@ import {
   FixedAssetRegisterData,
   TaxComputationData,
 } from './utils/assetAndTaxEngine';
+import { computeConsolidationSummary } from './utils/consolidationEngine';
+import { computeItrSchedules } from './utils/itrEngine';
 import { exportCompleteWorkbook } from './utils/excelExport';
 import { ClientWorkspaceManager } from './components/ClientWorkspaceManager';
 import { EntityHeaderBar } from './components/EntityHeaderBar';
 import { TabTrialBalance } from './components/TabTrialBalance';
 import { TabFinancialStatements } from './components/TabFinancialStatements';
 import { TabNotesToAccounts } from './components/TabNotesToAccounts';
+import { TabConsolidation } from './components/TabConsolidation';
+import { TabItrSchedules } from './components/TabItrSchedules';
 import { TabVersionComparison } from './components/TabVersionComparison';
 import { TabAuditAndExport } from './components/TabAuditAndExport';
 import { ColumnMapperModal } from './components/ColumnMapperModal';
@@ -86,6 +94,15 @@ export function App() {
   );
   const [includeCashFlow, setIncludeCashFlow] = useState<boolean>(true);
   const [hideZeroRows, setHideZeroRows] = useState<boolean>(false);
+
+  // Sprint 2 Consolidation state
+  const [consolidationUnits, setConsolidationUnits] = useState<
+    ConsolidationUnitRecord[]
+  >([]);
+  const [consolidationEliminations, setConsolidationEliminations] = useState<
+    ConsolidationEliminationRecord[]
+  >([]);
+  const [consolidationMode, setConsolidationMode] = useState<boolean>(false);
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('tb');
   const [highlightedSubHead, setHighlightedSubHead] =
@@ -159,12 +176,16 @@ export function App() {
 
   const loadWorkspaceData = useCallback(
     async (fyId: string) => {
-      const [verList, discList] = await Promise.all([
+      const [verList, discList, consData] = await Promise.all([
         api.listVersions(fyId),
         api.listDisclosures(fyId),
+        api.getConsolidation(fyId),
       ]);
       setVersions(verList);
       setDisclosures(discList);
+      setConsolidationUnits(consData.units);
+      setConsolidationEliminations(consData.eliminations);
+      setConsolidationMode(false);
 
       if (verList.length > 0) {
         await loadVersionDetail(verList[0].id);
@@ -185,6 +206,9 @@ export function App() {
       setActiveVersion(null);
       setDiffRows([]);
       setDisclosures([]);
+      setConsolidationUnits([]);
+      setConsolidationEliminations([]);
+      setConsolidationMode(false);
     }
   }, [activeFyId, loadWorkspaceData]);
 
@@ -244,13 +268,48 @@ export function App() {
     [activeVersion]
   );
 
+  const consolidationSummary = useMemo(
+    () =>
+      computeConsolidationSummary(
+        consolidationUnits,
+        consolidationEliminations,
+        entityConfig,
+        { faRegister, taxData }
+      ),
+    [
+      consolidationUnits,
+      consolidationEliminations,
+      entityConfig,
+      faRegister,
+      taxData,
+    ]
+  );
+
+  const effectiveRows = useMemo(
+    () =>
+      consolidationMode && consolidationUnits.length > 0
+        ? consolidationSummary.combinedRowsWithEliminations
+        : tbRows,
+    [
+      consolidationMode,
+      consolidationUnits.length,
+      consolidationSummary.combinedRowsWithEliminations,
+      tbRows,
+    ]
+  );
+
   const bundle = useMemo(
     () =>
-      computeFinancialStatements(tbRows, entityConfig, {
+      computeFinancialStatements(effectiveRows, entityConfig, {
         faRegister,
         taxData,
       }),
-    [tbRows, entityConfig, faRegister, taxData]
+    [effectiveRows, entityConfig, faRegister, taxData]
+  );
+
+  const itrSchedule = useMemo(
+    () => computeItrSchedules(effectiveRows, bundle, entityConfig, taxData),
+    [effectiveRows, bundle, entityConfig, taxData]
   );
 
   // Handlers
@@ -517,7 +576,7 @@ export function App() {
       badge:
         bundle.tbTotals.unmappedCount > 0
           ? `${bundle.tbTotals.unmappedCount} unmapped`
-          : tbRows.length > 0
+          : effectiveRows.length > 0
           ? 'Mapped'
           : undefined,
       badgeTone: bundle.tbTotals.unmappedCount > 0 ? 'amber' : 'emerald',
@@ -526,6 +585,8 @@ export function App() {
       id: 'statements',
       label: 'Tab 2: Balance Sheet & P&L',
       icon: Landmark,
+      badge: consolidationMode && consolidationUnits.length > 0 ? 'Consolidated' : undefined,
+      badgeTone: 'indigo',
     },
     {
       id: 'notes',
@@ -534,15 +595,32 @@ export function App() {
       badge: bundle.notes.length > 0 ? `${bundle.notes.length}` : undefined,
     },
     {
+      id: 'consolidation',
+      label: 'Tab 4: Consolidation',
+      icon: GitMerge,
+      badge:
+        consolidationUnits.length > 0
+          ? `${consolidationUnits.length}/25`
+          : undefined,
+      badgeTone: consolidationMode ? 'emerald' : 'indigo',
+    },
+    {
+      id: 'itr',
+      label: 'Tab 5: ITR Schedules & Export',
+      icon: FileText,
+      badge: itrSchedule.formType,
+      badgeTone: 'indigo',
+    },
+    {
       id: 'diff',
-      label: 'Tab 4: Version Comparison',
+      label: 'Tab 6: Version Comparison',
       icon: GitCompare,
       badge: prevVersionNumber ? `${changedCount} diff` : undefined,
       badgeTone: 'indigo',
     },
     {
       id: 'audit',
-      label: 'Tab 5: Check Sheet & Export',
+      label: 'Tab 7: Check Sheet & Export',
       icon: ClipboardCheck,
     },
   ];
@@ -558,7 +636,7 @@ export function App() {
         onOpenClientManager={() => setShowClientManager(true)}
         balanceSheet={bundle.balanceSheet}
         unmappedCount={bundle.tbTotals.unmappedCount}
-        hasRows={tbRows.length > 0}
+        hasRows={effectiveRows.length > 0}
       />
 
       {/* Tab Navigation Bar */}
@@ -641,11 +719,78 @@ export function App() {
           <TabNotesToAccounts
             config={entityConfig}
             bundle={bundle}
+            tbRows={effectiveRows}
             highlightedSubHead={highlightedSubHead}
             disclosures={disclosures}
             faRegister={faRegister}
             onChangeFaRegister={setFaRegister}
             onSaveDisclosure={handleSaveDisclosure}
+          />
+        )}
+
+        {activeTab === 'consolidation' && (
+          <TabConsolidation
+            config={entityConfig}
+            units={consolidationUnits}
+            eliminations={consolidationEliminations}
+            summary={consolidationSummary}
+            consolidationMode={consolidationMode}
+            onToggleConsolidationMode={setConsolidationMode}
+            onSaveUnit={async (payload) => {
+              if (!activeFyId) return;
+              const saved = await api.saveConsolidationUnit(activeFyId, payload);
+              setConsolidationUnits((prev) => {
+                const idx = prev.findIndex((u) => u.id === saved.id);
+                if (idx >= 0) {
+                  const copy = [...prev];
+                  copy[idx] = saved;
+                  return copy;
+                }
+                return [...prev, saved];
+              });
+            }}
+            onDeleteUnit={async (unitId) => {
+              await api.deleteConsolidationUnit(unitId);
+              setConsolidationUnits((prev) => prev.filter((u) => u.id !== unitId));
+              setConsolidationEliminations((prev) =>
+                prev.filter(
+                  (e) => e.debitUnitId !== unitId && e.creditUnitId !== unitId
+                )
+              );
+            }}
+            onMapUnitLedger={async (unitId, ledgerId, head, subHead) => {
+              const updated = await api.mapConsolidationUnitLedger(unitId, {
+                ledgerId,
+                mappedHead: head,
+                mappedSubHead: subHead,
+                saveRuleScope: 'client',
+              });
+              setConsolidationUnits((prev) =>
+                prev.map((u) => (u.id === updated.id ? updated : u))
+              );
+            }}
+            onCreateElimination={async (payload) => {
+              if (!activeFyId) return;
+              const created = await api.createConsolidationElimination(
+                activeFyId,
+                payload
+              );
+              setConsolidationEliminations((prev) => [created, ...prev]);
+            }}
+            onDeleteElimination={async (id) => {
+              await api.deleteConsolidationElimination(id);
+              setConsolidationEliminations((prev) =>
+                prev.filter((e) => e.id !== id)
+              );
+            }}
+          />
+        )}
+
+        {activeTab === 'itr' && (
+          <TabItrSchedules
+            config={entityConfig}
+            itr={itrSchedule}
+            faSummary={bundle.faSummary}
           />
         )}
 
@@ -669,7 +814,16 @@ export function App() {
             onChangeHideZeroRows={setHideZeroRows}
             onUpdateSignatory={handleUpdateSignatory}
             onExportExcel={() =>
-              exportCompleteWorkbook(entityConfig, tbRows, bundle, activeVersion)
+              exportCompleteWorkbook(entityConfig, effectiveRows, bundle, activeVersion, {
+                itr: itrSchedule,
+                consolidation:
+                  consolidationUnits.length > 0
+                    ? {
+                        summary: consolidationSummary,
+                        eliminations: consolidationEliminations,
+                      }
+                    : undefined,
+              })
             }
             onPrintPdf={() => window.print()}
             onGoToMapping={() => setActiveTab('tb')}

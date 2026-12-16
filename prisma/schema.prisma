@@ -19,16 +19,18 @@ model Client {
 }
 
 model FinancialYear {
-  id             String                @id @default(cuid())
-  clientId       String
-  client         Client                @relation(fields: [clientId], references: [id], onDelete: Cascade)
-  currentFyLabel String
-  prevFyLabel    String
-  status         String                @default("Draft") // "Draft" | "Under Audit" | "Finalised"
-  signatoryJson  String                @default("{}")
-  versions       TrialBalanceVersion[]
-  disclosures    DisclosureEntry[]
-  createdAt      DateTime              @default(now())
+  id                        String                     @id @default(cuid())
+  clientId                  String
+  client                    Client                     @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  currentFyLabel            String
+  prevFyLabel               String
+  status                    String                     @default("Draft") // "Draft" | "Under Audit" | "Finalised"
+  signatoryJson             String                     @default("{}")
+  versions                  TrialBalanceVersion[]
+  disclosures               DisclosureEntry[]
+  consolidationUnits        ConsolidationUnit[]
+  consolidationEliminations ConsolidationElimination[]
+  createdAt                 DateTime                   @default(now())
 
   @@unique([clientId, currentFyLabel])
 }
@@ -81,9 +83,38 @@ model DisclosureEntry {
   id              String        @id @default(cuid())
   financialYearId String
   financialYear   FinancialYear @relation(fields: [financialYearId], references: [id], onDelete: Cascade)
-  scheduleType    String        // "CapitalMovement" | "FixedAssets" | "MSMEAgeing" | "ReceivableAgeing" | "RatioExplanations"
+  scheduleType    String        // "CapitalMovement" | "FixedAssets" | "TaxComputation" | "MSMEAgeing" | "ReceivableAgeing" | "RatioExplanations"
   jsonData        String        @default("{}")
   updatedAt       DateTime      @updatedAt
 
   @@unique([financialYearId, scheduleType])
+}
+
+model ConsolidationUnit {
+  id              String        @id @default(cuid())
+  financialYearId String
+  financialYear   FinancialYear @relation(fields: [financialYearId], references: [id], onDelete: Cascade)
+  unitName        String
+  unitCodeOrGstin String        @default("")
+  unitType        String        @default("Branch") // "Head Office" | "Branch" | "Subsidiary"
+  ledgersJson     String        @default("[]")
+  totalDebit      Float         @default(0)
+  totalCredit     Float         @default(0)
+  createdAt       DateTime      @default(now())
+
+  @@unique([financialYearId, unitName])
+}
+
+model ConsolidationElimination {
+  id               String        @id @default(cuid())
+  financialYearId  String
+  financialYear    FinancialYear @relation(fields: [financialYearId], references: [id], onDelete: Cascade)
+  description      String
+  debitUnitId      String
+  debitLedgerName  String
+  creditUnitId     String
+  creditLedgerName String
+  amount           Float
+  eliminationType  String        @default("Inter-Branch Control") // "Inter-Branch Control" | "Inter-Company Loan" | "Inter-Unit Sales/Purchases" | "Other"
+  createdAt        DateTime      @default(now())
 }

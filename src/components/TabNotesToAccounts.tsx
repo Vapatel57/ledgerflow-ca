@@ -1,15 +1,23 @@
-import React, { useEffect, useState } from 'react';
-import { BookOpen, Layers, Save, CheckCircle2 } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { BookOpen, Layers, Save, CheckCircle2, FileSpreadsheet } from 'lucide-react';
 import {
   DisclosureRecord,
   EntityConfig,
   ScheduleType,
   SubHeadType,
+  TrialBalanceRow,
 } from '../types/accounting';
 import { FinancialStatementsBundle } from '../utils/financialEngine';
 import { FixedAssetRegisterData } from '../utils/assetAndTaxEngine';
 import { formatStatementAmount, getUnitLabel } from '../utils/formatters';
+import {
+  FifoAgeingMode,
+  FifoAgeingReport,
+  readVoucherSpreadsheet,
+  VoucherPreviewData,
+} from '../utils/fifoAgeing';
 import { FixedAssetRegisterPanel } from './FixedAssetRegisterPanel';
+import { FifoAgeingModal } from './FifoAgeingModal';
 
 interface AgeingBuckets {
   lt6m: number;
@@ -18,6 +26,7 @@ interface AgeingBuckets {
   y2to3: number;
   gt3y: number;
   remarks: string;
+  fifoReport?: FifoAgeingReport | null;
 }
 
 interface RatioRemarkMap {
@@ -27,6 +36,7 @@ interface RatioRemarkMap {
 interface TabNotesToAccountsProps {
   config: EntityConfig;
   bundle: FinancialStatementsBundle;
+  tbRows: TrialBalanceRow[];
   highlightedSubHead: SubHeadType | null;
   disclosures: DisclosureRecord[];
   faRegister: FixedAssetRegisterData;
@@ -41,11 +51,13 @@ const DEFAULT_AGEING: AgeingBuckets = {
   y2to3: 0,
   gt3y: 0,
   remarks: '',
+  fifoReport: null,
 };
 
 export const TabNotesToAccounts: React.FC<TabNotesToAccountsProps> = ({
   config,
   bundle,
+  tbRows,
   highlightedSubHead,
   disclosures,
   faRegister,
@@ -62,6 +74,26 @@ export const TabNotesToAccounts: React.FC<TabNotesToAccountsProps> = ({
     useState<AgeingBuckets>(DEFAULT_AGEING);
   const [ratioRemarks, setRatioRemarks] = useState<RatioRemarkMap>({});
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [fifoError, setFifoError] = useState<string | null>(null);
+  const [fifoPreview, setFifoPreview] = useState<{
+    mode: FifoAgeingMode;
+    preview: VoucherPreviewData;
+  } | null>(null);
+
+  const payablesVoucherRef = useRef<HTMLInputElement>(null);
+  const receivablesVoucherRef = useRef<HTMLInputElement>(null);
+
+  const handleVoucherUpload = async (mode: FifoAgeingMode, file: File) => {
+    try {
+      setFifoError(null);
+      const preview = await readVoucherSpreadsheet(file);
+      setFifoPreview({ mode, preview });
+    } catch (err) {
+      setFifoError(
+        err instanceof Error ? err.message : 'Failed to read voucher export.'
+      );
+    }
+  };
 
   useEffect(() => {
     const parseSchedule = <T,>(type: ScheduleType, fallback: T): T => {
@@ -338,10 +370,15 @@ export const TabNotesToAccounts: React.FC<TabNotesToAccountsProps> = ({
       )}
 
       {/* Statutory Schedule III Disclosure Schedules (Saved in DisclosureEntry) */}
+      {fifoError && (
+        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-700">
+          {fifoError}
+        </div>
+      )}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* MSME / Trade Payables Ageing */}
         <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs space-y-3">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
             <div>
               <h3 className="text-sm font-bold text-slate-900">
                 Trade Payables / MSME Ageing Schedule
@@ -350,14 +387,35 @@ export const TabNotesToAccounts: React.FC<TabNotesToAccountsProps> = ({
                 Balance Sheet Trade Payables: {fmt(balanceSheet.tradePayablesCY)}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => handleSave('MSMEAgeing', msmeAgeing)}
-              className="inline-flex items-center gap-1 rounded-md bg-slate-900 px-2.5 py-1 text-xs font-semibold text-white hover:bg-slate-800 cursor-pointer"
-            >
-              <Save className="h-3 w-3" />
-              <span>Save</span>
-            </button>
+            <div className="flex items-center gap-1.5">
+              <input
+                ref={payablesVoucherRef}
+                type="file"
+                accept=".xlsx,.xls,.csv"
+                onChange={async (e) => {
+                  const f = e.target.files?.[0];
+                  if (f) await handleVoucherUpload('payables', f);
+                  e.target.value = '';
+                }}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={() => payablesVoucherRef.current?.click()}
+                className="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 cursor-pointer"
+              >
+                <FileSpreadsheet className="h-3 w-3" />
+                <span>Auto-Compute FIFO Ageing (.xlsx/.csv)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSave('MSMEAgeing', msmeAgeing)}
+                className="inline-flex items-center gap-1 rounded-md bg-slate-900 px-2.5 py-1 text-xs font-semibold text-white hover:bg-slate-800 cursor-pointer"
+              >
+                <Save className="h-3 w-3" />
+                <span>Save</span>
+              </button>
+            </div>
           </div>
           <div className="grid grid-cols-2 gap-2.5 text-xs sm:grid-cols-5">
             {(
@@ -399,11 +457,19 @@ export const TabNotesToAccounts: React.FC<TabNotesToAccountsProps> = ({
               </div>
             </div>
           </div>
+          {msmeAgeing.fifoReport && (
+            <div className="rounded-lg border border-indigo-100 bg-indigo-50/40 px-3 py-2 text-[11px] text-slate-700">
+              <strong>FIFO Voucher Summary ({msmeAgeing.fifoReport.parties.length} parties):</strong>{' '}
+              MSME: {fmt(msmeAgeing.fifoReport.msmeTotals.total)} • Others:{' '}
+              {fmt(msmeAgeing.fifoReport.othersTotals.total)} • Diff vs TB:{' '}
+              {fmt(msmeAgeing.fifoReport.reconciliationDiff)}
+            </div>
+          )}
         </section>
 
         {/* Trade Receivables Ageing */}
         <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs space-y-3">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
             <div>
               <h3 className="text-sm font-bold text-slate-900">
                 Trade Receivables Ageing Schedule
@@ -412,14 +478,35 @@ export const TabNotesToAccounts: React.FC<TabNotesToAccountsProps> = ({
                 Balance Sheet Trade Receivables: {fmt(balanceSheet.tradeReceivablesCY)}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => handleSave('ReceivableAgeing', receivableAgeing)}
-              className="inline-flex items-center gap-1 rounded-md bg-slate-900 px-2.5 py-1 text-xs font-semibold text-white hover:bg-slate-800 cursor-pointer"
-            >
-              <Save className="h-3 w-3" />
-              <span>Save</span>
-            </button>
+            <div className="flex items-center gap-1.5">
+              <input
+                ref={receivablesVoucherRef}
+                type="file"
+                accept=".xlsx,.xls,.csv"
+                onChange={async (e) => {
+                  const f = e.target.files?.[0];
+                  if (f) await handleVoucherUpload('receivables', f);
+                  e.target.value = '';
+                }}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={() => receivablesVoucherRef.current?.click()}
+                className="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 cursor-pointer"
+              >
+                <FileSpreadsheet className="h-3 w-3" />
+                <span>Auto-Compute FIFO Ageing (.xlsx/.csv)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSave('ReceivableAgeing', receivableAgeing)}
+                className="inline-flex items-center gap-1 rounded-md bg-slate-900 px-2.5 py-1 text-xs font-semibold text-white hover:bg-slate-800 cursor-pointer"
+              >
+                <Save className="h-3 w-3" />
+                <span>Save</span>
+              </button>
+            </div>
           </div>
           <div className="grid grid-cols-2 gap-2.5 text-xs sm:grid-cols-6">
             {(
@@ -463,6 +550,13 @@ export const TabNotesToAccounts: React.FC<TabNotesToAccountsProps> = ({
               </div>
             </div>
           </div>
+          {receivableAgeing.fifoReport && (
+            <div className="rounded-lg border border-indigo-100 bg-indigo-50/40 px-3 py-2 text-[11px] text-slate-700">
+              <strong>FIFO Voucher Summary ({receivableAgeing.fifoReport.parties.length} parties):</strong>{' '}
+              FIFO Total: {fmt(receivableAgeing.fifoReport.totals.total)} • Diff vs TB:{' '}
+              {fmt(receivableAgeing.fifoReport.reconciliationDiff)}
+            </div>
+          )}
         </section>
       </div>
 
@@ -543,6 +637,44 @@ export const TabNotesToAccounts: React.FC<TabNotesToAccountsProps> = ({
         </table>
         </div>
       </section>
+
+      {fifoPreview && (
+        <FifoAgeingModal
+          mode={fifoPreview.mode}
+          preview={fifoPreview.preview}
+          config={config}
+          tbRows={tbRows}
+          onCancel={() => setFifoPreview(null)}
+          onApply={async (report) => {
+            if (fifoPreview.mode === 'payables') {
+              const next: AgeingBuckets = {
+                lt6m: Number((report.totals.lt6m + report.totals.m6to1y).toFixed(2)),
+                m6to1y: 0,
+                y1to2: Number(report.totals.y1to2.toFixed(2)),
+                y2to3: Number(report.totals.y2to3.toFixed(2)),
+                gt3y: Number(report.totals.gt3y.toFixed(2)),
+                remarks: `FIFO Auto-Computed on ${report.asOnDateStr} (${report.parties.length} parties)`,
+                fifoReport: report,
+              };
+              setMsmeAgeing(next);
+              await handleSave('MSMEAgeing', next);
+            } else {
+              const next: AgeingBuckets = {
+                lt6m: Number(report.totals.lt6m.toFixed(2)),
+                m6to1y: Number(report.totals.m6to1y.toFixed(2)),
+                y1to2: Number(report.totals.y1to2.toFixed(2)),
+                y2to3: Number(report.totals.y2to3.toFixed(2)),
+                gt3y: Number(report.totals.gt3y.toFixed(2)),
+                remarks: `FIFO Auto-Computed on ${report.asOnDateStr} (${report.parties.length} parties)`,
+                fifoReport: report,
+              };
+              setReceivableAgeing(next);
+              await handleSave('ReceivableAgeing', next);
+            }
+            setFifoPreview(null);
+          }}
+        />
+      )}
     </div>
   );
 };

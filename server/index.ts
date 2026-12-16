@@ -620,6 +620,334 @@ app.put('/api/financial-years/:fyId/disclosures/:scheduleType', async (req, res)
   res.json(entry);
 });
 
+// --- CONSOLIDATION (UP TO 25 UNITS PER FINANCIAL YEAR) ---
+app.get('/api/financial-years/:fyId/consolidation', async (req, res) => {
+  try {
+    const [units, eliminations] = await Promise.all([
+      prisma.consolidationUnit.findMany({
+        where: { financialYearId: req.params.fyId },
+        orderBy: { createdAt: 'asc' },
+      }),
+      prisma.consolidationElimination.findMany({
+        where: { financialYearId: req.params.fyId },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+    res.json({ units, eliminations });
+  } catch (err) {
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Failed to load consolidation data.',
+    });
+  }
+});
+
+app.post('/api/financial-years/:fyId/consolidation/units', async (req, res) => {
+  try {
+    const { fyId } = req.params;
+    const { unitName, unitCodeOrGstin, unitType, rows } = req.body as {
+      unitName: string;
+      unitCodeOrGstin?: string;
+      unitType?: string;
+      rows: IncomingLedgerRow[];
+    };
+
+    const trimmedName = (unitName ?? '').trim();
+    if (!trimmedName) {
+      res.status(400).json({ error: 'Unit / Branch Name is required.' });
+      return;
+    }
+    if (!Array.isArray(rows) || rows.length === 0) {
+      res.status(400).json({ error: 'At least one Trial Balance ledger row is required.' });
+      return;
+    }
+
+    const fy = await prisma.financialYear.findUnique({
+      where: { id: fyId },
+      include: {
+        versions: {
+          orderBy: { versionNumber: 'desc' },
+          take: 1,
+          include: { ledgers: true },
+        },
+        consolidationUnits: {
+          select: { id: true, unitName: true },
+        },
+      },
+    });
+
+    if (!fy) {
+      res.status(404).json({ error: 'FinancialYear not found.' });
+      return;
+    }
+
+    const existingUnit = fy.consolidationUnits.find(
+      (u) => u.unitName.trim().toLowerCase() === trimmedName.toLowerCase()
+    );
+    if (!existingUnit && fy.consolidationUnits.length >= 25) {
+      res.status(400).json({
+        error: 'Consolidation limit reached: maximum 25 units allowed per Financial Year.',
+      });
+      return;
+    }
+
+    const rules = await prisma.mappingRule.findMany({
+      where: { OR: [{ clientId: fy.clientId }, { clientId: null }] },
+    });
+
+    const prevMap = new Map<string, LedgerEntry>();
+    if (fy.versions[0]) {
+      for (const l of fy.versions[0].ledgers) {
+        prevMap.set(l.ledgerName.trim().toLowerCase(), l);
+      }
+    }
+
+    let totalDebit = 0;
+    let totalCredit = 0;
+    const classifiedLedgers = rows.map((row, idx) => {
+      const closingMag = Math.abs(Number(row.closingBalance) || 0);
+      const closingType: 'Dr' | 'Cr' = row.closingType === 'Cr' ? 'Cr' : 'Dr';
+      const prevMag = Math.abs(Number(row.prevYearClosing) || 0);
+      const prevType: 'Dr' | 'Cr' = row.prevYearType === 'Cr' ? 'Cr' : 'Dr';
+
+      if (closingType === 'Dr') totalDebit += closingMag;
+      else totalCredit += closingMag;
+
+      const mapped = classifyLedgerWithRules(
+        row.ledgerName,
+        row.tallyGroup || '',
+        rules,
+        prevMap
+      );
+
+      return {
+        id: `cu-${Date.now()}-${idx}`,
+        versionId: 'consolidation',
+        ledgerName: row.ledgerName.trim(),
+        tallyGroup: (row.tallyGroup || '').trim(),
+        openingBalance: Number(row.openingBalance) || 0,
+        debit: Math.abs(Number(row.debit) || 0),
+        credit: Math.abs(Number(row.credit) || 0),
+        closingBalance: closingMag,
+        closingType,
+        prevYearClosing: prevMag,
+        prevYearType: prevType,
+        mappedHead: mapped.mappedHead,
+        mappedSubHead: mapped.mappedSubHead,
+        confidence: mapped.confidence,
+      };
+    });
+
+    const unitTypeClean =
+      unitType === 'Head Office' || unitType === 'Subsidiary' ? unitType : 'Branch';
+    const ledgersJson = JSON.stringify(classifiedLedgers);
+
+    const saved = existingUnit
+      ? await prisma.consolidationUnit.update({
+          where: { id: existingUnit.id },
+          data: {
+            unitName: trimmedName,
+            unitCodeOrGstin: (unitCodeOrGstin ?? '').trim().toUpperCase(),
+            unitType: unitTypeClean,
+            ledgersJson,
+            totalDebit,
+            totalCredit,
+          },
+        })
+      : await prisma.consolidationUnit.create({
+          data: {
+            financialYearId: fyId,
+            unitName: trimmedName,
+            unitCodeOrGstin: (unitCodeOrGstin ?? '').trim().toUpperCase(),
+            unitType: unitTypeClean,
+            ledgersJson,
+            totalDebit,
+            totalCredit,
+          },
+        });
+
+    res.status(201).json(saved);
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : 'Failed to save consolidation unit.',
+    });
+  }
+});
+
+app.patch('/api/consolidation/units/:unitId/map', async (req, res) => {
+  try {
+    const { ledgerId, mappedHead, mappedSubHead, saveRuleScope } = req.body as {
+      ledgerId: string;
+      mappedHead: string;
+      mappedSubHead: string;
+      saveRuleScope?: 'client' | 'global' | 'none';
+    };
+
+    const unit = await prisma.consolidationUnit.findUnique({
+      where: { id: req.params.unitId },
+      include: { financialYear: true },
+    });
+    if (!unit) {
+      res.status(404).json({ error: 'ConsolidationUnit not found.' });
+      return;
+    }
+
+    const parsed = JSON.parse(unit.ledgersJson || '[]') as Array<{
+      id: string;
+      ledgerName: string;
+      mappedHead: string;
+      mappedSubHead: string;
+      confidence: string;
+    }>;
+
+    const target = parsed.find((l) => l.id === ledgerId);
+    if (!target) {
+      res.status(404).json({ error: 'Ledger not found in ConsolidationUnit.' });
+      return;
+    }
+
+    const isClearing = !mappedHead || !mappedSubHead;
+    target.mappedHead = mappedHead || '';
+    target.mappedSubHead = mappedSubHead || '';
+    target.confidence = isClearing ? 'Unmapped' : 'User-Mapped';
+
+    const updatedUnit = await prisma.consolidationUnit.update({
+      where: { id: unit.id },
+      data: { ledgersJson: JSON.stringify(parsed) },
+    });
+
+    if (!isClearing && saveRuleScope && saveRuleScope !== 'none') {
+      const clientId =
+        saveRuleScope === 'global' ? null : unit.financialYear.clientId;
+      const matchPattern = target.ledgerName.trim().toLowerCase();
+      const existingRule = await prisma.mappingRule.findFirst({
+        where: { clientId, matchPattern },
+      });
+      if (existingRule) {
+        await prisma.mappingRule.update({
+          where: { id: existingRule.id },
+          data: {
+            targetHead: mappedHead,
+            targetSubHead: mappedSubHead,
+            priority: clientId ? 120 : 95,
+          },
+        });
+      } else {
+        await prisma.mappingRule.create({
+          data: {
+            clientId,
+            matchPattern,
+            tallyGroupPattern: '',
+            targetHead: mappedHead,
+            targetSubHead: mappedSubHead,
+            priority: clientId ? 120 : 95,
+          },
+        });
+      }
+    }
+
+    res.json(updatedUnit);
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : 'Failed to map unit ledger.',
+    });
+  }
+});
+
+app.delete('/api/consolidation/units/:unitId', async (req, res) => {
+  try {
+    const { unitId } = req.params;
+    await prisma.$transaction([
+      prisma.consolidationElimination.deleteMany({
+        where: {
+          OR: [{ debitUnitId: unitId }, { creditUnitId: unitId }],
+        },
+      }),
+      prisma.consolidationUnit.delete({ where: { id: unitId } }),
+    ]);
+    res.json({ deleted: true });
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : 'Failed to delete consolidation unit.',
+    });
+  }
+});
+
+app.post('/api/financial-years/:fyId/consolidation/eliminations', async (req, res) => {
+  try {
+    const { fyId } = req.params;
+    const {
+      description,
+      debitUnitId,
+      debitLedgerName,
+      creditUnitId,
+      creditLedgerName,
+      amount,
+      eliminationType,
+    } = req.body as {
+      description: string;
+      debitUnitId: string;
+      debitLedgerName: string;
+      creditUnitId: string;
+      creditLedgerName: string;
+      amount: number;
+      eliminationType?: string;
+    };
+
+    const mag = Math.abs(Number(amount) || 0);
+    if (!description?.trim() || !debitUnitId || !creditUnitId || !debitLedgerName?.trim() || !creditLedgerName?.trim()) {
+      res.status(400).json({
+        error: 'Description, both units, and both ledger names are required.',
+      });
+      return;
+    }
+    if (mag <= 0) {
+      res.status(400).json({ error: 'Elimination amount must be greater than zero.' });
+      return;
+    }
+
+    const validTypes = [
+      'Inter-Branch Control',
+      'Inter-Company Loan',
+      'Inter-Unit Sales/Purchases',
+      'Other',
+    ];
+    const cleanType = validTypes.includes(eliminationType || '')
+      ? (eliminationType as string)
+      : 'Inter-Branch Control';
+
+    const created = await prisma.consolidationElimination.create({
+      data: {
+        financialYearId: fyId,
+        description: description.trim(),
+        debitUnitId,
+        debitLedgerName: debitLedgerName.trim(),
+        creditUnitId,
+        creditLedgerName: creditLedgerName.trim(),
+        amount: mag,
+        eliminationType: cleanType,
+      },
+    });
+    res.status(201).json(created);
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : 'Failed to add elimination entry.',
+    });
+  }
+});
+
+app.delete('/api/consolidation/eliminations/:id', async (req, res) => {
+  try {
+    await prisma.consolidationElimination.delete({
+      where: { id: req.params.id },
+    });
+    res.json({ deleted: true });
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : 'Failed to delete elimination.',
+    });
+  }
+});
+
 if (process.env.NODE_ENV === 'production') {
   const distDir = path.resolve(__dirname, '../dist');
   app.use(express.static(distDir));

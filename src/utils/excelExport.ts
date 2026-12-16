@@ -1,11 +1,14 @@
 import ExcelJS from 'exceljs';
 import {
+  ConsolidationEliminationRecord,
   EntityConfig,
   SubHeadType,
   TrialBalanceRow,
   TrialBalanceVersionSummary,
 } from '../types/accounting';
 import { FinancialStatementsBundle } from './financialEngine';
+import { ConsolidationSummary } from './consolidationEngine';
+import { ItrScheduleBundle } from './itrEngine';
 import { getDivisor, getUnitLabel } from './formatters';
 
 const INR_NUM_FMT = '#,##,##0.00;(#,##,##0.00);"-"';
@@ -58,7 +61,14 @@ export async function exportCompleteWorkbook(
   config: EntityConfig,
   rows: TrialBalanceRow[],
   bundle: FinancialStatementsBundle,
-  activeVersion: TrialBalanceVersionSummary | null
+  activeVersion: TrialBalanceVersionSummary | null,
+  extras?: {
+    itr?: ItrScheduleBundle;
+    consolidation?: {
+      summary: ConsolidationSummary;
+      eliminations: ConsolidationEliminationRecord[];
+    };
+  }
 ): Promise<void> {
   const wb = new ExcelJS.Workbook();
   wb.creator = 'LedgerFlow CA';
@@ -745,6 +755,170 @@ export async function exportCompleteWorkbook(
 
   for (const ws of [wsSummary, wsBS, wsPnL, wsNotes, wsTB]) {
     configurePrintSetup(ws);
+  }
+
+  // =========================================================================
+  // 6. ITR SCHEDULES WORKSHEET (ITR-3 / ITR-5 / ITR-6)
+  // =========================================================================
+  if (extras?.itr) {
+    const itr = extras.itr;
+    const wsItr = wb.addWorksheet('ITR Schedules');
+    wsItr.columns = [
+      { width: 48 },
+      { width: 16 },
+      { width: 20 },
+      { width: 20 },
+    ];
+    wsItr.addRow([
+      `${config.clientName} — ${itr.formType} (${itr.assessmentYear})`,
+    ]).font = { bold: true, size: 14 };
+    wsItr.addRow([itr.formDescription, '', '', unitLabel]).font = {
+      italic: true,
+      size: 10,
+      color: { argb: 'FF475569' },
+    };
+    wsItr.addRow([]);
+
+    const writeItrSection = (
+      title: string,
+      items: typeof itr.manufacturingAccount
+    ) => {
+      const tRow = wsItr.addRow([title]);
+      tRow.font = { bold: true, size: 11 };
+      const hdr = wsItr.addRow([
+        'ITR Schedule Line Item',
+        'Schema Code',
+        config.currentFy,
+        config.previousFy,
+      ]);
+      styleHeaderRow(hdr);
+      for (const item of items) {
+        const r = wsItr.addRow([
+          item.label,
+          item.code,
+          scale(item.cyAmount),
+          scale(item.pyAmount),
+        ]);
+        r.getCell(3).numFmt = INR_NUM_FMT;
+        r.getCell(4).numFmt = INR_NUM_FMT;
+        if (item.isTotal) styleTotalRow(r, 'FFF1F5F9');
+      }
+      wsItr.addRow([]);
+    };
+
+    writeItrSection('Part A — Manufacturing Account', itr.manufacturingAccount);
+    writeItrSection('Part A — Trading Account', itr.tradingAccount);
+    writeItrSection('Part A — Profit & Loss Account', itr.partAPnL);
+    writeItrSection('Part A — BS: Sources of Funds', itr.partABS_Sources);
+    writeItrSection('Part A — BS: Application of Funds', itr.partABS_Application);
+
+    const btr = itr.bookToTaxReconciliation;
+    wsItr.addRow(['Schedule BP — Book-to-Tax Reconciliation']).font = {
+      bold: true,
+      size: 11,
+    };
+    const bpRows: [string, number][] = [
+      ['Accounting Profit Before Tax', btr.accountingPbt],
+      ['Add: Book Depreciation', btr.bookDepAddBack],
+      ['Add: Disallowances (Sec 37 / 40(a) / 43B)', btr.disallowancesAddBack],
+      ['Less: Income Tax Depreciation (Sec 32)', -btr.itDepDeduction],
+      ['Computed Taxable Business Income', btr.taxableBusinessIncome],
+    ];
+    for (const [lbl, val] of bpRows) {
+      const r = wsItr.addRow([lbl, 'SCH-BP', scale(val), '']);
+      r.getCell(3).numFmt = INR_NUM_FMT;
+    }
+    configurePrintSetup(wsItr);
+  }
+
+  // =========================================================================
+  // 7. CONSOLIDATION COLUMNAR & ELIMINATION REPORT SHEETS
+  // =========================================================================
+  if (extras?.consolidation && extras.consolidation.summary.parsedUnits.length > 0) {
+    const { summary, eliminations } = extras.consolidation;
+    const wsCons = wb.addWorksheet('Consolidation BS & PL');
+    const unitNames = summary.parsedUnits.map((u) => u.unit.unitName);
+    wsCons.columns = [
+      { width: 38 },
+      ...unitNames.map(() => ({ width: 16 })),
+      { width: 18 },
+      { width: 18 },
+      { width: 20 },
+    ];
+    wsCons.addRow([
+      `${config.clientName} — Columnar Consolidation (${config.currentFy})`,
+    ]).font = { bold: true, size: 14 };
+    wsCons.addRow([`${unitNames.length} Units • ${unitLabel}`]).font = {
+      italic: true,
+      size: 10,
+      color: { argb: 'FF475569' },
+    };
+    wsCons.addRow([]);
+
+    const consHdr = wsCons.addRow([
+      'Particulars',
+      ...unitNames,
+      'Gross Total',
+      'Eliminations',
+      'Consolidated Net',
+    ]);
+    styleHeaderRow(consHdr);
+
+    for (const row of summary.columnarRows) {
+      const r = wsCons.addRow([
+        row.label,
+        ...row.unitValuesCY.map((v) => scale(v)),
+        scale(row.grossCY),
+        scale(row.elimCY),
+        scale(row.netCY),
+      ]);
+      for (let c = 2; c <= unitNames.length + 4; c++) {
+        r.getCell(c).numFmt = INR_NUM_FMT;
+      }
+      if (row.isTotal) styleTotalRow(r);
+    }
+    configurePrintSetup(wsCons);
+
+    const wsElim = wb.addWorksheet('Elimination Report');
+    wsElim.columns = [
+      { width: 24 },
+      { width: 38 },
+      { width: 28 },
+      { width: 28 },
+      { width: 18 },
+    ];
+    wsElim.addRow(['Consolidation Elimination & Reconciliation Report']).font = {
+      bold: true,
+      size: 14,
+    };
+    wsElim.addRow([
+      'Residual Inter-Unit Imbalance',
+      '',
+      '',
+      '',
+      scale(summary.interUnitNetImbalance),
+    ]);
+    wsElim.addRow([]);
+    const eHdr = wsElim.addRow([
+      'Type',
+      'Description',
+      'Dr Leg (+Dr)',
+      'Cr Leg (−Cr)',
+      'Amount',
+    ]);
+    styleHeaderRow(eHdr);
+    const nameMap = new Map(summary.parsedUnits.map((u) => [u.unit.id, u.unit.unitName]));
+    for (const el of eliminations) {
+      const r = wsElim.addRow([
+        el.eliminationType,
+        el.description,
+        `${nameMap.get(el.debitUnitId) ?? 'Unit'}: ${el.debitLedgerName}`,
+        `${nameMap.get(el.creditUnitId) ?? 'Unit'}: ${el.creditLedgerName}`,
+        scale(el.amount),
+      ]);
+      r.getCell(5).numFmt = INR_NUM_FMT;
+    }
+    configurePrintSetup(wsElim);
   }
 
   const buffer = await wb.xlsx.writeBuffer();
