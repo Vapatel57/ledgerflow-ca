@@ -8,6 +8,7 @@
     "dev:server": "tsx watch server/index.ts",
     "dev:client": "vite",
     "build": "tsc -b && vite build",
+    "start": "NODE_ENV=production npx tsx server/index.ts",
     "preview": "vite preview",
     "db:push": "prisma db push && prisma generate"
   },
