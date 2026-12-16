@@ -29,6 +29,12 @@ import {
   SpreadsheetPreviewData,
 } from './utils/fileParsers';
 import { computeFinancialStatements } from './utils/financialEngine';
+import {
+  DEFAULT_FIXED_ASSET_REGISTER,
+  DEFAULT_TAX_COMPUTATION,
+  FixedAssetRegisterData,
+  TaxComputationData,
+} from './utils/assetAndTaxEngine';
 import { exportCompleteWorkbook } from './utils/excelExport';
 import { ClientWorkspaceManager } from './components/ClientWorkspaceManager';
 import { EntityHeaderBar } from './components/EntityHeaderBar';
@@ -72,6 +78,14 @@ export function App() {
   const [prevVersionNumber, setPrevVersionNumber] = useState<number | null>(null);
   const [diffRows, setDiffRows] = useState<VersionDiffRow[]>([]);
   const [disclosures, setDisclosures] = useState<DisclosureRecord[]>([]);
+  const [faRegister, setFaRegister] = useState<FixedAssetRegisterData>(
+    DEFAULT_FIXED_ASSET_REGISTER
+  );
+  const [taxData, setTaxData] = useState<TaxComputationData>(
+    DEFAULT_TAX_COMPUTATION
+  );
+  const [includeCashFlow, setIncludeCashFlow] = useState<boolean>(true);
+  const [hideZeroRows, setHideZeroRows] = useState<boolean>(false);
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('tb');
   const [highlightedSubHead, setHighlightedSubHead] =
@@ -174,6 +188,36 @@ export function App() {
     }
   }, [activeFyId, loadWorkspaceData]);
 
+  useEffect(() => {
+    const faRec = disclosures.find((d) => d.scheduleType === 'FixedAssets');
+    if (faRec) {
+      try {
+        setFaRegister({
+          ...DEFAULT_FIXED_ASSET_REGISTER,
+          ...JSON.parse(faRec.jsonData),
+        });
+      } catch {
+        setFaRegister(DEFAULT_FIXED_ASSET_REGISTER);
+      }
+    } else {
+      setFaRegister(DEFAULT_FIXED_ASSET_REGISTER);
+    }
+
+    const taxRec = disclosures.find((d) => d.scheduleType === 'TaxComputation');
+    if (taxRec) {
+      try {
+        setTaxData({
+          ...DEFAULT_TAX_COMPUTATION,
+          ...JSON.parse(taxRec.jsonData),
+        });
+      } catch {
+        setTaxData(DEFAULT_TAX_COMPUTATION);
+      }
+    } else {
+      setTaxData(DEFAULT_TAX_COMPUTATION);
+    }
+  }, [disclosures]);
+
   // Derive EntityConfig from SQLite Client + FinancialYear
   const entityConfig: EntityConfig = useMemo(() => {
     let signatory = DEFAULT_SIGNATORY;
@@ -201,8 +245,12 @@ export function App() {
   );
 
   const bundle = useMemo(
-    () => computeFinancialStatements(tbRows, entityConfig),
-    [tbRows, entityConfig]
+    () =>
+      computeFinancialStatements(tbRows, entityConfig, {
+        faRegister,
+        taxData,
+      }),
+    [tbRows, entityConfig, faRegister, taxData]
   );
 
   // Handlers
@@ -515,8 +563,8 @@ export function App() {
 
       {/* Tab Navigation Bar */}
       <nav className="no-print border-b border-slate-200 bg-white">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="flex gap-1 overflow-x-auto py-2">
+        <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8">
+          <div className="flex overflow-x-auto whitespace-nowrap gap-2 py-2 pb-2">
             {tabs.map((tab) => {
               const Icon = tab.icon;
               const isActive = activeTab === tab.id;
@@ -525,7 +573,7 @@ export function App() {
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`inline-flex shrink-0 items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-all cursor-pointer ${
+                  className={`inline-flex shrink-0 min-h-[40px] items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-all cursor-pointer ${
                     isActive
                       ? 'bg-slate-900 text-white shadow-xs'
                       : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
@@ -578,6 +626,10 @@ export function App() {
           <TabFinancialStatements
             config={entityConfig}
             bundle={bundle}
+            taxData={taxData}
+            onChangeTaxData={setTaxData}
+            onSaveDisclosure={handleSaveDisclosure}
+            hideZeroRows={hideZeroRows}
             onSelectNote={(subHead) => {
               setHighlightedSubHead(subHead);
               setActiveTab('notes');
@@ -591,6 +643,8 @@ export function App() {
             bundle={bundle}
             highlightedSubHead={highlightedSubHead}
             disclosures={disclosures}
+            faRegister={faRegister}
+            onChangeFaRegister={setFaRegister}
             onSaveDisclosure={handleSaveDisclosure}
           />
         )}
@@ -609,6 +663,10 @@ export function App() {
           <TabAuditAndExport
             config={entityConfig}
             bundle={bundle}
+            includeCashFlow={includeCashFlow}
+            onChangeIncludeCashFlow={setIncludeCashFlow}
+            hideZeroRows={hideZeroRows}
+            onChangeHideZeroRows={setHideZeroRows}
             onUpdateSignatory={handleUpdateSignatory}
             onExportExcel={() =>
               exportCompleteWorkbook(entityConfig, tbRows, bundle, activeVersion)
@@ -654,7 +712,12 @@ export function App() {
       )}
 
       {/* Print-Only Formal Statutory Package */}
-      <PrintableReport config={entityConfig} bundle={bundle} />
+      <PrintableReport
+        config={entityConfig}
+        bundle={bundle}
+        includeCashFlow={includeCashFlow}
+        hideZeroRows={hideZeroRows}
+      />
     </div>
   );
 }

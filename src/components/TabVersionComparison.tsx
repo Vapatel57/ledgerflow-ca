@@ -205,11 +205,11 @@ export const TabVersionComparison: React.FC<TabVersionComparisonProps> = ({
           </div>
 
           <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
-            <div className="max-h-[550px] overflow-auto">
-              <table className="w-full border-collapse text-left text-xs">
-                <thead className="sticky top-0 bg-slate-100 text-[11px] font-semibold uppercase tracking-wider text-slate-600 border-b border-slate-200">
+            <div className="w-full max-h-[550px] overflow-auto -mx-2 px-2">
+              <table className="w-full min-w-[600px] mobile-sticky-table border-collapse text-left text-xs">
+                <thead className="sticky top-0 bg-slate-100 text-[11px] font-semibold uppercase tracking-wider text-slate-600 border-b border-slate-200 z-20">
                   <tr>
-                    <th className="px-4 py-2.5">Ledger Name</th>
+                    <th className="sticky left-0 bg-slate-100 z-30 px-4 py-2.5">Ledger Name</th>
                     <th className="px-4 py-2.5">Tally Group</th>
                     <th className="px-4 py-2.5 text-right">
                       Previous (v{prevVersionNumber})

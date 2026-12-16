@@ -4,6 +4,16 @@ import {
   SubHeadType,
   TrialBalanceRow,
 } from '../types/accounting';
+import {
+  computeFixedAssetRegister,
+  computeTaxProvision,
+  DEFAULT_FIXED_ASSET_REGISTER,
+  DEFAULT_TAX_COMPUTATION,
+  FixedAssetRegisterData,
+  FixedAssetSummary,
+  TaxComputationData,
+  TaxComputationResult,
+} from './assetAndTaxEngine';
 
 export interface SubHeadSummary {
   head: HeadType;
@@ -203,6 +213,8 @@ export interface FinancialStatementsBundle {
   noteNumberBySubHead: Partial<Record<SubHeadType, number>>;
   capitalMovement: CapitalMovement;
   auditChecks: AuditCheckItem[];
+  faSummary: FixedAssetSummary;
+  taxResult: TaxComputationResult;
   tbTotals: {
     cyOpeningDr: number;
     cyOpeningCr: number;
@@ -265,11 +277,210 @@ const ORDERED_NOTE_SUBHEADS: { head: HeadType; subHead: SubHeadType }[] = [
   { head: 'Expenses', subHead: 'Tax Expense' },
 ];
 
+function buildFaOverlayRows(faSummary: FixedAssetSummary): TrialBalanceRow[] {
+  const overlays: TrialBalanceRow[] = [];
+  if (faSummary.totalBookDep >= 0.01) {
+    overlays.push(
+      {
+        id: 'fa-reg-dep-exp',
+        ledgerName: 'Depreciation (Posted from Fixed Asset Register)',
+        tallyGroup: 'Fixed Asset Register',
+        openingBalance: 0,
+        debit: faSummary.totalBookDep,
+        credit: 0,
+        closingBalance: faSummary.totalBookDep,
+        prevYearClosing: 0,
+        head: 'Expenses',
+        subHead: 'Depreciation & Amortisation',
+        mappingStatus: 'User-Mapped',
+      },
+      {
+        id: 'fa-reg-accum-dep',
+        ledgerName: 'Accumulated Depreciation (Posted from FA Register)',
+        tallyGroup: 'Fixed Asset Register',
+        openingBalance: 0,
+        debit: 0,
+        credit: faSummary.totalBookDep,
+        closingBalance: -faSummary.totalBookDep,
+        prevYearClosing: 0,
+        head: 'Non-Current Assets',
+        subHead: 'Property, Plant & Equipment (PPE)',
+        mappingStatus: 'User-Mapped',
+      }
+    );
+  }
+
+  const totalDisposalWDV = faSummary.rows.reduce((s, r) => s + r.disposalWDV, 0);
+  if (faSummary.totalSaleProceeds >= 0.01) {
+    overlays.push({
+      id: 'fa-reg-sale-proceeds',
+      ledgerName: 'Asset Disposal Proceeds Receivable (FA Register)',
+      tallyGroup: 'Fixed Asset Register',
+      openingBalance: 0,
+      debit: faSummary.totalSaleProceeds,
+      credit: 0,
+      closingBalance: faSummary.totalSaleProceeds,
+      prevYearClosing: 0,
+      head: 'Current Assets',
+      subHead: 'Other Current Assets',
+      mappingStatus: 'User-Mapped',
+    });
+  }
+  if (totalDisposalWDV >= 0.01) {
+    overlays.push({
+      id: 'fa-reg-disposal-wdv',
+      ledgerName: 'Less: Disposal Net Block Derecognised (FA Register)',
+      tallyGroup: 'Fixed Asset Register',
+      openingBalance: 0,
+      debit: 0,
+      credit: totalDisposalWDV,
+      closingBalance: -totalDisposalWDV,
+      prevYearClosing: 0,
+      head: 'Non-Current Assets',
+      subHead: 'Property, Plant & Equipment (PPE)',
+      mappingStatus: 'User-Mapped',
+    });
+  }
+  if (faSummary.totalDisposalGainLoss > 0.01) {
+    overlays.push({
+      id: 'fa-reg-disposal-gain',
+      ledgerName: 'Profit on Sale of Fixed Assets (FA Register)',
+      tallyGroup: 'Fixed Asset Register',
+      openingBalance: 0,
+      debit: 0,
+      credit: faSummary.totalDisposalGainLoss,
+      closingBalance: -faSummary.totalDisposalGainLoss,
+      prevYearClosing: 0,
+      head: 'Income',
+      subHead: 'Other Income',
+      mappingStatus: 'User-Mapped',
+    });
+  } else if (faSummary.totalDisposalGainLoss < -0.01) {
+    const loss = Math.abs(faSummary.totalDisposalGainLoss);
+    overlays.push({
+      id: 'fa-reg-disposal-loss',
+      ledgerName: 'Loss on Sale of Fixed Assets (FA Register)',
+      tallyGroup: 'Fixed Asset Register',
+      openingBalance: 0,
+      debit: loss,
+      credit: 0,
+      closingBalance: loss,
+      prevYearClosing: 0,
+      head: 'Expenses',
+      subHead: 'Other Expenses',
+      mappingStatus: 'User-Mapped',
+    });
+  }
+
+  return overlays;
+}
+
+function buildTaxOverlayRows(taxResult: TaxComputationResult): TrialBalanceRow[] {
+  const overlays: TrialBalanceRow[] = [];
+  if (taxResult.currentTaxProvision >= 0.01) {
+    overlays.push(
+      {
+        id: 'tax-calc-current-exp',
+        ledgerName: 'Current Tax Expense (Computed)',
+        tallyGroup: 'Tax Computation',
+        openingBalance: 0,
+        debit: taxResult.currentTaxProvision,
+        credit: 0,
+        closingBalance: taxResult.currentTaxProvision,
+        prevYearClosing: 0,
+        head: 'Expenses',
+        subHead: 'Tax Expense',
+        mappingStatus: 'User-Mapped',
+      },
+      {
+        id: 'tax-calc-current-prov',
+        ledgerName: 'Provision for Income Tax (Computed)',
+        tallyGroup: 'Tax Computation',
+        openingBalance: 0,
+        debit: 0,
+        credit: taxResult.currentTaxProvision,
+        closingBalance: -taxResult.currentTaxProvision,
+        prevYearClosing: 0,
+        head: 'Current Liabilities',
+        subHead: 'Short-Term Provisions',
+        mappingStatus: 'User-Mapped',
+      }
+    );
+  }
+  if (Math.abs(taxResult.deferredTaxExpense) >= 0.01) {
+    const dt = taxResult.deferredTaxExpense;
+    overlays.push(
+      {
+        id: 'tax-calc-deferred-exp',
+        ledgerName: dt >= 0 ? 'Deferred Tax Expense (Timing Diff)' : 'Deferred Tax Benefit (Timing Diff)',
+        tallyGroup: 'Tax Computation',
+        openingBalance: 0,
+        debit: dt > 0 ? dt : 0,
+        credit: dt < 0 ? Math.abs(dt) : 0,
+        closingBalance: dt,
+        prevYearClosing: 0,
+        head: 'Expenses',
+        subHead: 'Tax Expense',
+        mappingStatus: 'User-Mapped',
+      },
+      {
+        id: 'tax-calc-dtl',
+        ledgerName: 'Deferred Tax Liability / (Asset) — Net (Computed)',
+        tallyGroup: 'Tax Computation',
+        openingBalance: 0,
+        debit: dt < 0 ? Math.abs(dt) : 0,
+        credit: dt > 0 ? dt : 0,
+        closingBalance: -dt,
+        prevYearClosing: 0,
+        head: 'Non-Current Liabilities',
+        subHead: 'Deferred Tax Liabilities',
+        mappingStatus: 'User-Mapped',
+      }
+    );
+  }
+  return overlays;
+}
+
 export function computeFinancialStatements(
-  rows: TrialBalanceRow[],
-  config: EntityConfig
+  rawInputRows: TrialBalanceRow[],
+  config: EntityConfig,
+  options?: {
+    faRegister?: FixedAssetRegisterData;
+    taxData?: TaxComputationData;
+  }
 ): FinancialStatementsBundle {
   const isCompany = config.entityType === 'Private Limited Company';
+  const faRegister = options?.faRegister ?? DEFAULT_FIXED_ASSET_REGISTER;
+  const taxData = options?.taxData ?? DEFAULT_TAX_COMPUTATION;
+
+  const faSummary = computeFixedAssetRegister(faRegister);
+  const faOverlays =
+    faRegister.postToStatements && faSummary.rows.length > 0
+      ? buildFaOverlayRows(faSummary)
+      : [];
+
+  const preTaxRows = [...rawInputRows, ...faOverlays];
+
+  // Compute pre-tax Accounting PBT & Book Dep for Tax Calculator
+  let preTaxIncomeCY = 0;
+  let preTaxExpCY = 0;
+  let preTaxDepCY = 0;
+  for (const r of preTaxRows) {
+    if (r.head === 'Income') preTaxIncomeCY += normalizeByHead('Income', r.closingBalance);
+    if (r.head === 'Expenses' && r.subHead !== 'Tax Expense') {
+      const val = normalizeByHead('Expenses', r.closingBalance);
+      preTaxExpCY += val;
+      if (r.subHead === 'Depreciation & Amortisation') preTaxDepCY += val;
+    }
+  }
+  const preTaxPbtCY = preTaxIncomeCY - preTaxExpCY;
+  const taxResult = computeTaxProvision(preTaxPbtCY, preTaxDepCY, faSummary, taxData);
+
+  const taxOverlays = taxData.postToStatements
+    ? buildTaxOverlayRows(taxResult)
+    : [];
+
+  const rows = [...preTaxRows, ...taxOverlays];
 
   // Group rows by subHead
   const rowsBySubHead = new Map<SubHeadType, TrialBalanceRow[]>();
@@ -714,7 +925,7 @@ export function computeFinancialStatements(
   let unmappedCount = 0;
   let hasAnyPYData = false;
 
-  for (const r of rows) {
+  for (const r of rawInputRows) {
     if (r.openingBalance > 0) cyOpeningDr += r.openingBalance;
     else cyOpeningCr += Math.abs(r.openingBalance);
 
@@ -829,6 +1040,8 @@ export function computeFinancialStatements(
     noteNumberBySubHead,
     capitalMovement,
     auditChecks,
+    faSummary,
+    taxResult,
     tbTotals: {
       cyOpeningDr,
       cyOpeningCr,

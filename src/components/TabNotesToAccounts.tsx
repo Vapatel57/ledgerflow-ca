@@ -7,7 +7,9 @@ import {
   SubHeadType,
 } from '../types/accounting';
 import { FinancialStatementsBundle } from '../utils/financialEngine';
+import { FixedAssetRegisterData } from '../utils/assetAndTaxEngine';
 import { formatStatementAmount, getUnitLabel } from '../utils/formatters';
+import { FixedAssetRegisterPanel } from './FixedAssetRegisterPanel';
 
 interface AgeingBuckets {
   lt6m: number;
@@ -27,6 +29,8 @@ interface TabNotesToAccountsProps {
   bundle: FinancialStatementsBundle;
   highlightedSubHead: SubHeadType | null;
   disclosures: DisclosureRecord[];
+  faRegister: FixedAssetRegisterData;
+  onChangeFaRegister: (next: FixedAssetRegisterData) => void;
   onSaveDisclosure: (scheduleType: ScheduleType, jsonData: unknown) => Promise<void>;
 }
 
@@ -44,6 +48,8 @@ export const TabNotesToAccounts: React.FC<TabNotesToAccountsProps> = ({
   bundle,
   highlightedSubHead,
   disclosures,
+  faRegister,
+  onChangeFaRegister,
   onSaveDisclosure,
 }) => {
   const { notes, capitalMovement, balanceSheet, pnl } = bundle;
@@ -139,6 +145,15 @@ export const TabNotesToAccounts: React.FC<TabNotesToAccountsProps> = ({
         </div>
       </div>
 
+      {/* Automated Schedule II & Income Tax Act Fixed Asset Register */}
+      <FixedAssetRegisterPanel
+        config={config}
+        data={faRegister}
+        summary={bundle.faSummary}
+        onChange={onChangeFaRegister}
+        onSave={(next) => handleSave('FixedAssets', next)}
+      />
+
       {/* Capital Account Movement Table for NCE / Partnership / LLP */}
       {!balanceSheet.isCompany && (
         <section className="overflow-hidden rounded-xl border border-indigo-200 bg-white shadow-xs">
@@ -161,11 +176,11 @@ export const TabNotesToAccounts: React.FC<TabNotesToAccountsProps> = ({
             </button>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-sm">
+          <div className="w-full overflow-x-auto -mx-2 px-2">
+            <table className="w-full min-w-[600px] mobile-sticky-table border-collapse text-sm">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-semibold uppercase tracking-wider text-slate-600">
-                  <th className="px-6 py-2.5 text-left">Particulars</th>
+                  <th className="sticky left-0 bg-slate-50 z-10 px-6 py-2.5 text-left">Particulars</th>
                   <th className="px-6 py-2.5 text-right w-44">{config.currentFy}</th>
                   <th className="px-6 py-2.5 text-right w-44">{config.previousFy}</th>
                 </tr>
@@ -251,10 +266,11 @@ export const TabNotesToAccounts: React.FC<TabNotesToAccountsProps> = ({
                   </span>
                 </div>
 
-                <table className="w-full border-collapse text-xs">
+                <div className="w-full overflow-x-auto -mx-2 px-2">
+                <table className="w-full min-w-[600px] mobile-sticky-table border-collapse text-xs">
                   <thead>
                     <tr className="border-b border-slate-100 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                      <th className="px-4 py-2 text-left">Ledger / Particulars</th>
+                      <th className="sticky left-0 bg-white z-10 px-4 py-2 text-left">Ledger / Particulars</th>
                       <th className="px-4 py-2 text-right w-28">{config.currentFy}</th>
                       <th className="px-4 py-2 text-right w-28">{config.previousFy}</th>
                     </tr>
@@ -314,6 +330,7 @@ export const TabNotesToAccounts: React.FC<TabNotesToAccountsProps> = ({
                     </tr>
                   </tfoot>
                 </table>
+                </div>
               </section>
             );
           })}
@@ -470,10 +487,11 @@ export const TabNotesToAccounts: React.FC<TabNotesToAccountsProps> = ({
           </button>
         </div>
 
-        <table className="w-full border-collapse text-xs">
+        <div className="w-full overflow-x-auto -mx-2 px-2">
+        <table className="w-full min-w-[600px] mobile-sticky-table border-collapse text-xs">
           <thead>
             <tr className="border-b border-slate-200 text-left text-[11px] font-semibold uppercase text-slate-500">
-              <th className="py-2 pr-3">Ratio</th>
+              <th className="sticky left-0 bg-white z-10 py-2 pr-3">Ratio</th>
               <th className="py-2 px-3 text-right">{config.currentFy}</th>
               <th className="py-2 px-3 text-right">{config.previousFy}</th>
               <th className="py-2 px-3 text-right">YoY %</th>
@@ -523,6 +541,7 @@ export const TabNotesToAccounts: React.FC<TabNotesToAccountsProps> = ({
             })}
           </tbody>
         </table>
+        </div>
       </section>
     </div>
   );

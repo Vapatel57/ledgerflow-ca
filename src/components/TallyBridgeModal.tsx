@@ -13,9 +13,9 @@ export const TallyBridgeModal: React.FC<TallyBridgeModalProps> = ({
   onRetry,
 }) => {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
-      <div className="w-full max-w-2xl rounded-2xl border border-slate-200 bg-white shadow-xl overflow-hidden">
-        <div className="flex items-center justify-between border-b border-slate-200 bg-amber-50/70 px-6 py-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-2 sm:p-4 backdrop-blur-xs">
+      <div className="w-[95vw] max-w-4xl max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-xl">
+        <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-amber-50/70 p-4 sm:px-6 sm:py-4">
           <div className="flex items-center gap-2.5">
             <ServerCrash className="h-5 w-5 text-amber-700" />
             <div>
@@ -34,12 +34,12 @@ export const TallyBridgeModal: React.FC<TallyBridgeModalProps> = ({
           </button>
         </div>
 
-        <div className="p-6 space-y-4 text-xs text-slate-700 leading-relaxed">
+        <div className="p-4 sm:p-6 space-y-4 text-xs text-slate-700 leading-relaxed">
           <p>
             <strong>Sync from TallyPrime</strong> pulls your active company Trial Balance from
             the local Tally bridge endpoint:
           </p>
-          <div className="rounded-lg bg-slate-900 px-3.5 py-2.5 font-mono text-xs text-emerald-400">
+          <div className="overflow-x-auto rounded-lg bg-slate-900 px-3.5 py-2.5 font-mono text-xs text-emerald-400">
             GET http://127.0.0.1:9001/pull-trial-balance
           </div>
 
@@ -75,18 +75,18 @@ export const TallyBridgeModal: React.FC<TallyBridgeModalProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center justify-end gap-2.5 border-t border-slate-200 bg-slate-50 px-6 py-3">
+        <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 border-t border-slate-200 bg-slate-50 p-4 sm:px-6 sm:py-3">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+            className="min-h-[40px] w-full sm:w-auto rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
           >
             Close
           </button>
           <button
             type="button"
             onClick={onRetry}
-            className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 cursor-pointer"
+            className="min-h-[40px] w-full sm:w-auto rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 cursor-pointer"
           >
             Retry TallyPrime Sync
           </button>

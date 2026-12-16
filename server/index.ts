@@ -24,7 +24,7 @@ app.use(express.json({ limit: '15mb' }));
 app.get('/api/health', async (_req, res) => {
   try {
     await prisma.$queryRaw`SELECT 1`;
-    res.json({ ok: true, database: 'sqlite' });
+    res.json({ ok: true, database: 'postgresql' });
   } catch (err) {
     res.status(500).json({ ok: false, error: String(err) });
   }

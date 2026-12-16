@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   CheckCircle2,
   AlertTriangle,
@@ -7,13 +7,24 @@ import {
   ArrowRightLeft,
   ExternalLink,
 } from 'lucide-react';
-import { EntityConfig, SubHeadType } from '../types/accounting';
+import { EntityConfig, ScheduleType, SubHeadType } from '../types/accounting';
 import { FinancialStatementsBundle } from '../utils/financialEngine';
+import { TaxComputationData } from '../utils/assetAndTaxEngine';
+import {
+  computeRoundedStatements,
+  formatScaledValue,
+  RoundedAdjustmentBadge,
+} from '../utils/roundingEngine';
 import { formatStatementAmount, getUnitLabel } from '../utils/formatters';
+import { TaxCalculatorPanel } from './TaxCalculatorPanel';
 
 interface TabFinancialStatementsProps {
   config: EntityConfig;
   bundle: FinancialStatementsBundle;
+  taxData: TaxComputationData;
+  onChangeTaxData: (next: TaxComputationData) => void;
+  onSaveDisclosure: (scheduleType: ScheduleType, jsonData: unknown) => Promise<void>;
+  hideZeroRows: boolean;
   onSelectNote: (subHead: SubHeadType) => void;
 }
 
@@ -22,14 +33,49 @@ type StatementView = 'all' | 'bs' | 'pnl' | 'cf';
 export const TabFinancialStatements: React.FC<TabFinancialStatementsProps> = ({
   config,
   bundle,
+  taxData,
+  onChangeTaxData,
+  onSaveDisclosure,
+  hideZeroRows,
   onSelectNote,
 }) => {
   const [view, setView] = useState<StatementView>('all');
-  const { balanceSheet: bs, pnl, cashFlow: cf, noteNumberBySubHead } = bundle;
+  const [taxSavedNotice, setTaxSavedNotice] = useState(false);
+  const { balanceSheet: bs, cashFlow: cf, noteNumberBySubHead } = bundle;
+  const rounded = useMemo(
+    () => computeRoundedStatements(bundle, config.roundingUnit),
+    [bundle, config.roundingUnit]
+  );
+  const rbs = rounded.bs;
+  const rpnl = rounded.pnl;
   const unitLabel = getUnitLabel(config.roundingUnit);
 
   const fmt = (val: number, dashZero = false) =>
     formatStatementAmount(val, config.roundingUnit, dashZero);
+
+  const fmtScaled = (val: number, dashZero = false) =>
+    formatScaledValue(val, config.roundingUnit, dashZero);
+
+  const showFaceRow = (cy: number, py: number) =>
+    !hideZeroRows || Math.abs(cy) >= 0.005 || Math.abs(py) >= 0.005;
+
+  const renderAdjBadge = (adj: RoundedAdjustmentBadge) => {
+    if (!adj.cyLabel && !adj.pyLabel) return null;
+    const tip = [
+      adj.cyLabel ? `CY: ${adj.cyLabel}` : null,
+      adj.pyLabel ? `PY: ${adj.pyLabel}` : null,
+    ]
+      .filter(Boolean)
+      .join(' | ');
+    return (
+      <span
+        title={`Smart rounding absorbed casting difference (${tip})`}
+        className="ml-2 inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-200 cursor-help"
+      >
+        Rounded ±1 adjusted
+      </span>
+    );
+  };
 
   const renderNoteLink = (subHead: SubHeadType) => {
     const no = noteNumberBySubHead[subHead];
@@ -108,7 +154,7 @@ export const TabFinancialStatements: React.FC<TabFinancialStatementsProps> = ({
       {/* 1. BALANCE SHEET */}
       {(view === 'all' || view === 'bs') && (
         <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
-          <div className="border-b border-slate-200 bg-slate-50 px-6 py-4 flex flex-wrap items-center justify-between gap-2">
+          <div className="border-b border-slate-200 bg-slate-50 px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-2">
             <div>
               <div className="flex items-center gap-2">
                 <FileText className="h-4 w-4 text-indigo-600" />
@@ -126,14 +172,14 @@ export const TabFinancialStatements: React.FC<TabFinancialStatementsProps> = ({
             <span className="text-xs font-semibold text-slate-600">{unitLabel}</span>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-sm">
+          <div className="w-full overflow-x-auto -mx-2 px-2">
+            <table className="w-full min-w-[600px] mobile-sticky-table border-collapse text-sm">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50/60 text-xs font-semibold uppercase tracking-wider text-slate-600">
-                  <th className="px-6 py-3 text-left">Particulars</th>
+                  <th className="sticky left-0 bg-slate-50 z-10 px-4 sm:px-6 py-3 text-left">Particulars</th>
                   <th className="px-4 py-3 text-center w-24">Note No.</th>
-                  <th className="px-6 py-3 text-right w-40">{config.currentFy}</th>
-                  <th className="px-6 py-3 text-right w-40">{config.previousFy}</th>
+                  <th className="px-4 sm:px-6 py-3 text-right w-40">{config.currentFy}</th>
+                  <th className="px-4 sm:px-6 py-3 text-right w-40">{config.previousFy}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -150,6 +196,7 @@ export const TabFinancialStatements: React.FC<TabFinancialStatementsProps> = ({
                     1. {bs.equitySectionTitle}
                   </td>
                 </tr>
+                {showFaceRow(rbs.capitalAccountCY, rbs.capitalAccountPY) && (
                 <tr>
                   <td className="px-6 py-2 pl-10 text-slate-700">
                     (a) {bs.capitalLabel}
@@ -163,12 +210,14 @@ export const TabFinancialStatements: React.FC<TabFinancialStatementsProps> = ({
                     {renderNoteLink('Capital Account')}
                   </td>
                   <td className="px-6 py-2 text-right tabular-nums font-medium text-slate-900">
-                    {fmt(bs.capitalAccountCY)}
+                    {fmtScaled(rbs.capitalAccountCY)}
                   </td>
                   <td className="px-6 py-2 text-right tabular-nums text-slate-600">
-                    {fmt(bs.capitalAccountPY)}
+                    {fmtScaled(rbs.capitalAccountPY)}
                   </td>
                 </tr>
+                )}
+                {showFaceRow(rbs.reservesCY, rbs.reservesPY) && (
                 <tr>
                   <td className="px-6 py-2 pl-10 text-slate-700">
                     (b) Reserves and Surplus
@@ -182,22 +231,23 @@ export const TabFinancialStatements: React.FC<TabFinancialStatementsProps> = ({
                     {renderNoteLink('Reserves & Surplus')}
                   </td>
                   <td className="px-6 py-2 text-right tabular-nums font-medium text-slate-900">
-                    {fmt(bs.reservesCY)}
+                    {fmtScaled(rbs.reservesCY)}
                   </td>
                   <td className="px-6 py-2 text-right tabular-nums text-slate-600">
-                    {fmt(bs.reservesPY)}
+                    {fmtScaled(rbs.reservesPY)}
                   </td>
                 </tr>
+                )}
                 <tr className="bg-slate-50/70 font-semibold">
                   <td className="px-6 py-2 pl-8 text-slate-800">
                     Sub-total — {bs.equitySectionTitle}
                   </td>
                   <td />
                   <td className="px-6 py-2 text-right tabular-nums text-slate-900">
-                    {fmt(bs.totalEquityCY)}
+                    {fmtScaled(rbs.totalEquityCY)}
                   </td>
                   <td className="px-6 py-2 text-right tabular-nums text-slate-700">
-                    {fmt(bs.totalEquityPY)}
+                    {fmtScaled(rbs.totalEquityPY)}
                   </td>
                 </tr>
 
@@ -207,6 +257,7 @@ export const TabFinancialStatements: React.FC<TabFinancialStatementsProps> = ({
                     2. Non-Current Liabilities
                   </td>
                 </tr>
+                {showFaceRow(rbs.longTermBorrowingsCY, rbs.longTermBorrowingsPY) && (
                 <tr>
                   <td className="px-6 py-2 pl-10 text-slate-700">
                     (a) Long-Term Borrowings
@@ -215,12 +266,14 @@ export const TabFinancialStatements: React.FC<TabFinancialStatementsProps> = ({
                     {renderNoteLink('Long-Term Borrowings')}
                   </td>
                   <td className="px-6 py-2 text-right tabular-nums font-medium text-slate-900">
-                    {fmt(bs.longTermBorrowingsCY, true)}
+                    {fmtScaled(rbs.longTermBorrowingsCY, true)}
                   </td>
                   <td className="px-6 py-2 text-right tabular-nums text-slate-600">
-                    {fmt(bs.longTermBorrowingsPY, true)}
+                    {fmtScaled(rbs.longTermBorrowingsPY, true)}
                   </td>
                 </tr>
+                )}
+                {showFaceRow(rbs.deferredTaxLiabCY, rbs.deferredTaxLiabPY) && (
                 <tr>
                   <td className="px-6 py-2 pl-10 text-slate-700">
                     (b) Deferred Tax Liabilities (Net)
@@ -229,22 +282,23 @@ export const TabFinancialStatements: React.FC<TabFinancialStatementsProps> = ({
                     {renderNoteLink('Deferred Tax Liabilities')}
                   </td>
                   <td className="px-6 py-2 text-right tabular-nums font-medium text-slate-900">
-                    {fmt(bs.deferredTaxLiabCY, true)}
+                    {fmtScaled(rbs.deferredTaxLiabCY, true)}
                   </td>
                   <td className="px-6 py-2 text-right tabular-nums text-slate-600">
-                    {fmt(bs.deferredTaxLiabPY, true)}
+                    {fmtScaled(rbs.deferredTaxLiabPY, true)}
                   </td>
                 </tr>
+                )}
                 <tr className="bg-slate-50/70 font-semibold">
                   <td className="px-6 py-2 pl-8 text-slate-800">
                     Sub-total — Non-Current Liabilities
                   </td>
                   <td />
                   <td className="px-6 py-2 text-right tabular-nums text-slate-900">
-                    {fmt(bs.totalNonCurrentLiabCY)}
+                    {fmtScaled(rbs.totalNonCurrentLiabCY)}
                   </td>
                   <td className="px-6 py-2 text-right tabular-nums text-slate-700">
-                    {fmt(bs.totalNonCurrentLiabPY)}
+                    {fmtScaled(rbs.totalNonCurrentLiabPY)}
                   </td>
                 </tr>
 
@@ -254,6 +308,7 @@ export const TabFinancialStatements: React.FC<TabFinancialStatementsProps> = ({
                     3. Current Liabilities
                   </td>
                 </tr>
+                {showFaceRow(rbs.shortTermBorrowingsCY, rbs.shortTermBorrowingsPY) && (
                 <tr>
                   <td className="px-6 py-2 pl-10 text-slate-700">
                     (a) Short-Term Borrowings
@@ -262,12 +317,14 @@ export const TabFinancialStatements: React.FC<TabFinancialStatementsProps> = ({
                     {renderNoteLink('Short-Term Borrowings')}
                   </td>
                   <td className="px-6 py-2 text-right tabular-nums font-medium text-slate-900">
-                    {fmt(bs.shortTermBorrowingsCY, true)}
+                    {fmtScaled(rbs.shortTermBorrowingsCY, true)}
                   </td>
                   <td className="px-6 py-2 text-right tabular-nums text-slate-600">
-                    {fmt(bs.shortTermBorrowingsPY, true)}
+                    {fmtScaled(rbs.shortTermBorrowingsPY, true)}
                   </td>
                 </tr>
+                )}
+                {showFaceRow(rbs.tradePayablesCY, rbs.tradePayablesPY) && (
                 <tr>
                   <td className="px-6 py-2 pl-10 text-slate-700">
                     (b) Trade Payables (MSME &amp; Others)
@@ -276,26 +333,31 @@ export const TabFinancialStatements: React.FC<TabFinancialStatementsProps> = ({
                     {renderNoteLink('Trade Payables (MSME / Others)')}
                   </td>
                   <td className="px-6 py-2 text-right tabular-nums font-medium text-slate-900">
-                    {fmt(bs.tradePayablesCY, true)}
+                    {fmtScaled(rbs.tradePayablesCY, true)}
                   </td>
                   <td className="px-6 py-2 text-right tabular-nums text-slate-600">
-                    {fmt(bs.tradePayablesPY, true)}
+                    {fmtScaled(rbs.tradePayablesPY, true)}
                   </td>
                 </tr>
+                )}
+                {showFaceRow(rbs.otherCurrentLiabCY, rbs.otherCurrentLiabPY) && (
                 <tr>
                   <td className="px-6 py-2 pl-10 text-slate-700">
                     (c) Other Current Liabilities
+                    {renderAdjBadge(rounded.adjustments.otherCurrentLiab)}
                   </td>
                   <td className="px-4 py-2 text-center">
                     {renderNoteLink('Other Current Liabilities')}
                   </td>
                   <td className="px-6 py-2 text-right tabular-nums font-medium text-slate-900">
-                    {fmt(bs.otherCurrentLiabCY, true)}
+                    {fmtScaled(rbs.otherCurrentLiabCY, true)}
                   </td>
                   <td className="px-6 py-2 text-right tabular-nums text-slate-600">
-                    {fmt(bs.otherCurrentLiabPY, true)}
+                    {fmtScaled(rbs.otherCurrentLiabPY, true)}
                   </td>
                 </tr>
+                )}
+                {showFaceRow(rbs.shortTermProvisionsCY, rbs.shortTermProvisionsPY) && (
                 <tr>
                   <td className="px-6 py-2 pl-10 text-slate-700">
                     (d) Short-Term Provisions
@@ -304,22 +366,23 @@ export const TabFinancialStatements: React.FC<TabFinancialStatementsProps> = ({
                     {renderNoteLink('Short-Term Provisions')}
                   </td>
                   <td className="px-6 py-2 text-right tabular-nums font-medium text-slate-900">
-                    {fmt(bs.shortTermProvisionsCY, true)}
+                    {fmtScaled(rbs.shortTermProvisionsCY, true)}
                   </td>
                   <td className="px-6 py-2 text-right tabular-nums text-slate-600">
-                    {fmt(bs.shortTermProvisionsPY, true)}
+                    {fmtScaled(rbs.shortTermProvisionsPY, true)}
                   </td>
                 </tr>
+                )}
                 <tr className="bg-slate-50/70 font-semibold">
                   <td className="px-6 py-2 pl-8 text-slate-800">
                     Sub-total — Current Liabilities
                   </td>
                   <td />
                   <td className="px-6 py-2 text-right tabular-nums text-slate-900">
-                    {fmt(bs.totalCurrentLiabCY)}
+                    {fmtScaled(rbs.totalCurrentLiabCY)}
                   </td>
                   <td className="px-6 py-2 text-right tabular-nums text-slate-700">
-                    {fmt(bs.totalCurrentLiabPY)}
+                    {fmtScaled(rbs.totalCurrentLiabPY)}
                   </td>
                 </tr>
 
@@ -327,10 +390,10 @@ export const TabFinancialStatements: React.FC<TabFinancialStatementsProps> = ({
                   <td className="px-6 py-3">TOTAL EQUITY AND LIABILITIES</td>
                   <td />
                   <td className="px-6 py-3 text-right tabular-nums">
-                    {fmt(bs.totalEquityAndLiabilitiesCY)}
+                    {fmtScaled(rbs.totalEquityAndLiabilitiesCY)}
                   </td>
                   <td className="px-6 py-3 text-right tabular-nums">
-                    {fmt(bs.totalEquityAndLiabilitiesPY)}
+                    {fmtScaled(rbs.totalEquityAndLiabilitiesPY)}
                   </td>
                 </tr>
 
@@ -347,6 +410,7 @@ export const TabFinancialStatements: React.FC<TabFinancialStatementsProps> = ({
                     1. Non-Current Assets
                   </td>
                 </tr>
+                {showFaceRow(rbs.ppeCY, rbs.ppePY) && (
                 <tr>
                   <td className="px-6 py-2 pl-10 text-slate-700">
                     (a) Property, Plant &amp; Equipment (Net Block)
@@ -355,12 +419,14 @@ export const TabFinancialStatements: React.FC<TabFinancialStatementsProps> = ({
                     {renderNoteLink('Property, Plant & Equipment (PPE)')}
                   </td>
                   <td className="px-6 py-2 text-right tabular-nums font-medium text-slate-900">
-                    {fmt(bs.ppeCY, true)}
+                    {fmtScaled(rbs.ppeCY, true)}
                   </td>
                   <td className="px-6 py-2 text-right tabular-nums text-slate-600">
-                    {fmt(bs.ppePY, true)}
+                    {fmtScaled(rbs.ppePY, true)}
                   </td>
                 </tr>
+                )}
+                {showFaceRow(rbs.nonCurrentInvestmentsCY, rbs.nonCurrentInvestmentsPY) && (
                 <tr>
                   <td className="px-6 py-2 pl-10 text-slate-700">
                     (b) Non-Current Investments
@@ -369,12 +435,14 @@ export const TabFinancialStatements: React.FC<TabFinancialStatementsProps> = ({
                     {renderNoteLink('Non-Current Investments')}
                   </td>
                   <td className="px-6 py-2 text-right tabular-nums font-medium text-slate-900">
-                    {fmt(bs.nonCurrentInvestmentsCY, true)}
+                    {fmtScaled(rbs.nonCurrentInvestmentsCY, true)}
                   </td>
                   <td className="px-6 py-2 text-right tabular-nums text-slate-600">
-                    {fmt(bs.nonCurrentInvestmentsPY, true)}
+                    {fmtScaled(rbs.nonCurrentInvestmentsPY, true)}
                   </td>
                 </tr>
+                )}
+                {showFaceRow(rbs.longTermLoansAdvCY, rbs.longTermLoansAdvPY) && (
                 <tr>
                   <td className="px-6 py-2 pl-10 text-slate-700">
                     (c) Long-Term Loans &amp; Advances
@@ -383,22 +451,23 @@ export const TabFinancialStatements: React.FC<TabFinancialStatementsProps> = ({
                     {renderNoteLink('Long-Term Loans & Advances')}
                   </td>
                   <td className="px-6 py-2 text-right tabular-nums font-medium text-slate-900">
-                    {fmt(bs.longTermLoansAdvCY, true)}
+                    {fmtScaled(rbs.longTermLoansAdvCY, true)}
                   </td>
                   <td className="px-6 py-2 text-right tabular-nums text-slate-600">
-                    {fmt(bs.longTermLoansAdvPY, true)}
+                    {fmtScaled(rbs.longTermLoansAdvPY, true)}
                   </td>
                 </tr>
+                )}
                 <tr className="bg-slate-50/70 font-semibold">
                   <td className="px-6 py-2 pl-8 text-slate-800">
                     Sub-total — Non-Current Assets
                   </td>
                   <td />
                   <td className="px-6 py-2 text-right tabular-nums text-slate-900">
-                    {fmt(bs.totalNonCurrentAssetsCY)}
+                    {fmtScaled(rbs.totalNonCurrentAssetsCY)}
                   </td>
                   <td className="px-6 py-2 text-right tabular-nums text-slate-700">
-                    {fmt(bs.totalNonCurrentAssetsPY)}
+                    {fmtScaled(rbs.totalNonCurrentAssetsPY)}
                   </td>
                 </tr>
 
@@ -408,18 +477,21 @@ export const TabFinancialStatements: React.FC<TabFinancialStatementsProps> = ({
                     2. Current Assets
                   </td>
                 </tr>
+                {showFaceRow(rbs.inventoriesCY, rbs.inventoriesPY) && (
                 <tr>
                   <td className="px-6 py-2 pl-10 text-slate-700">(a) Inventories</td>
                   <td className="px-4 py-2 text-center">
                     {renderNoteLink('Inventories')}
                   </td>
                   <td className="px-6 py-2 text-right tabular-nums font-medium text-slate-900">
-                    {fmt(bs.inventoriesCY, true)}
+                    {fmtScaled(rbs.inventoriesCY, true)}
                   </td>
                   <td className="px-6 py-2 text-right tabular-nums text-slate-600">
-                    {fmt(bs.inventoriesPY, true)}
+                    {fmtScaled(rbs.inventoriesPY, true)}
                   </td>
                 </tr>
+                )}
+                {showFaceRow(rbs.tradeReceivablesCY, rbs.tradeReceivablesPY) && (
                 <tr>
                   <td className="px-6 py-2 pl-10 text-slate-700">
                     (b) Trade Receivables
@@ -428,12 +500,14 @@ export const TabFinancialStatements: React.FC<TabFinancialStatementsProps> = ({
                     {renderNoteLink('Trade Receivables')}
                   </td>
                   <td className="px-6 py-2 text-right tabular-nums font-medium text-slate-900">
-                    {fmt(bs.tradeReceivablesCY, true)}
+                    {fmtScaled(rbs.tradeReceivablesCY, true)}
                   </td>
                   <td className="px-6 py-2 text-right tabular-nums text-slate-600">
-                    {fmt(bs.tradeReceivablesPY, true)}
+                    {fmtScaled(rbs.tradeReceivablesPY, true)}
                   </td>
                 </tr>
+                )}
+                {showFaceRow(rbs.cashAndBankCY, rbs.cashAndBankPY) && (
                 <tr>
                   <td className="px-6 py-2 pl-10 text-slate-700">
                     (c) Cash and Cash Equivalents
@@ -442,12 +516,14 @@ export const TabFinancialStatements: React.FC<TabFinancialStatementsProps> = ({
                     {renderNoteLink('Cash & Cash Equivalents')}
                   </td>
                   <td className="px-6 py-2 text-right tabular-nums font-medium text-slate-900">
-                    {fmt(bs.cashAndBankCY, true)}
+                    {fmtScaled(rbs.cashAndBankCY, true)}
                   </td>
                   <td className="px-6 py-2 text-right tabular-nums text-slate-600">
-                    {fmt(bs.cashAndBankPY, true)}
+                    {fmtScaled(rbs.cashAndBankPY, true)}
                   </td>
                 </tr>
+                )}
+                {showFaceRow(rbs.shortTermLoansAdvCY, rbs.shortTermLoansAdvPY) && (
                 <tr>
                   <td className="px-6 py-2 pl-10 text-slate-700">
                     (d) Short-Term Loans &amp; Advances
@@ -456,36 +532,40 @@ export const TabFinancialStatements: React.FC<TabFinancialStatementsProps> = ({
                     {renderNoteLink('Short-Term Loans & Advances')}
                   </td>
                   <td className="px-6 py-2 text-right tabular-nums font-medium text-slate-900">
-                    {fmt(bs.shortTermLoansAdvCY, true)}
+                    {fmtScaled(rbs.shortTermLoansAdvCY, true)}
                   </td>
                   <td className="px-6 py-2 text-right tabular-nums text-slate-600">
-                    {fmt(bs.shortTermLoansAdvPY, true)}
+                    {fmtScaled(rbs.shortTermLoansAdvPY, true)}
                   </td>
                 </tr>
+                )}
+                {showFaceRow(rbs.otherCurrentAssetsCY, rbs.otherCurrentAssetsPY) && (
                 <tr>
                   <td className="px-6 py-2 pl-10 text-slate-700">
                     (e) Other Current Assets
+                    {renderAdjBadge(rounded.adjustments.otherCurrentAssets)}
                   </td>
                   <td className="px-4 py-2 text-center">
                     {renderNoteLink('Other Current Assets')}
                   </td>
                   <td className="px-6 py-2 text-right tabular-nums font-medium text-slate-900">
-                    {fmt(bs.otherCurrentAssetsCY, true)}
+                    {fmtScaled(rbs.otherCurrentAssetsCY, true)}
                   </td>
                   <td className="px-6 py-2 text-right tabular-nums text-slate-600">
-                    {fmt(bs.otherCurrentAssetsPY, true)}
+                    {fmtScaled(rbs.otherCurrentAssetsPY, true)}
                   </td>
                 </tr>
+                )}
                 <tr className="bg-slate-50/70 font-semibold">
                   <td className="px-6 py-2 pl-8 text-slate-800">
                     Sub-total — Current Assets
                   </td>
                   <td />
                   <td className="px-6 py-2 text-right tabular-nums text-slate-900">
-                    {fmt(bs.totalCurrentAssetsCY)}
+                    {fmtScaled(rbs.totalCurrentAssetsCY)}
                   </td>
                   <td className="px-6 py-2 text-right tabular-nums text-slate-700">
-                    {fmt(bs.totalCurrentAssetsPY)}
+                    {fmtScaled(rbs.totalCurrentAssetsPY)}
                   </td>
                 </tr>
 
@@ -493,10 +573,10 @@ export const TabFinancialStatements: React.FC<TabFinancialStatementsProps> = ({
                   <td className="px-6 py-3">TOTAL ASSETS</td>
                   <td />
                   <td className="px-6 py-3 text-right tabular-nums">
-                    {fmt(bs.totalAssetsCY)}
+                    {fmtScaled(rbs.totalAssetsCY)}
                   </td>
                   <td className="px-6 py-3 text-right tabular-nums">
-                    {fmt(bs.totalAssetsPY)}
+                    {fmtScaled(rbs.totalAssetsPY)}
                   </td>
                 </tr>
               </tbody>
@@ -508,7 +588,7 @@ export const TabFinancialStatements: React.FC<TabFinancialStatementsProps> = ({
       {/* 2. STATEMENT OF PROFIT & LOSS */}
       {(view === 'all' || view === 'pnl') && (
         <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
-          <div className="border-b border-slate-200 bg-slate-50 px-6 py-4 flex flex-wrap items-center justify-between gap-2">
+          <div className="border-b border-slate-200 bg-slate-50 px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-2">
             <div>
               <div className="flex items-center gap-2">
                 <TrendingUp className="h-4 w-4 text-emerald-600" />
@@ -524,17 +604,18 @@ export const TabFinancialStatements: React.FC<TabFinancialStatementsProps> = ({
             <span className="text-xs font-semibold text-slate-600">{unitLabel}</span>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-sm">
+          <div className="w-full overflow-x-auto -mx-2 px-2">
+            <table className="w-full min-w-[600px] mobile-sticky-table border-collapse text-sm">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50/60 text-xs font-semibold uppercase tracking-wider text-slate-600">
-                  <th className="px-6 py-3 text-left">Particulars</th>
+                  <th className="sticky left-0 bg-slate-50 z-10 px-4 sm:px-6 py-3 text-left">Particulars</th>
                   <th className="px-4 py-3 text-center w-24">Note No.</th>
-                  <th className="px-6 py-3 text-right w-40">{config.currentFy}</th>
-                  <th className="px-6 py-3 text-right w-40">{config.previousFy}</th>
+                  <th className="px-4 sm:px-6 py-3 text-right w-40">{config.currentFy}</th>
+                  <th className="px-4 sm:px-6 py-3 text-right w-40">{config.previousFy}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
+                {showFaceRow(rpnl.revenueFromOpsCY, rpnl.revenueFromOpsPY) && (
                 <tr>
                   <td className="px-6 py-2.5 font-medium text-slate-800">
                     I. Revenue from Operations
@@ -543,34 +624,38 @@ export const TabFinancialStatements: React.FC<TabFinancialStatementsProps> = ({
                     {renderNoteLink('Revenue from Operations')}
                   </td>
                   <td className="px-6 py-2.5 text-right tabular-nums font-medium text-slate-900">
-                    {fmt(pnl.revenueFromOpsCY)}
+                    {fmtScaled(rpnl.revenueFromOpsCY)}
                   </td>
                   <td className="px-6 py-2.5 text-right tabular-nums text-slate-600">
-                    {fmt(pnl.revenueFromOpsPY)}
+                    {fmtScaled(rpnl.revenueFromOpsPY)}
                   </td>
                 </tr>
+                )}
+                {showFaceRow(rpnl.otherIncomeCY, rpnl.otherIncomePY) && (
                 <tr>
                   <td className="px-6 py-2.5 font-medium text-slate-800">
                     II. Other Income
+                    {renderAdjBadge(rounded.adjustments.otherIncome)}
                   </td>
                   <td className="px-4 py-2.5 text-center">
                     {renderNoteLink('Other Income')}
                   </td>
                   <td className="px-6 py-2.5 text-right tabular-nums font-medium text-slate-900">
-                    {fmt(pnl.otherIncomeCY, true)}
+                    {fmtScaled(rpnl.otherIncomeCY, true)}
                   </td>
                   <td className="px-6 py-2.5 text-right tabular-nums text-slate-600">
-                    {fmt(pnl.otherIncomePY, true)}
+                    {fmtScaled(rpnl.otherIncomePY, true)}
                   </td>
                 </tr>
+                )}
                 <tr className="bg-slate-50 font-bold text-slate-900">
                   <td className="px-6 py-2.5">III. Total Income (I + II)</td>
                   <td />
                   <td className="px-6 py-2.5 text-right tabular-nums">
-                    {fmt(pnl.totalIncomeCY)}
+                    {fmtScaled(rpnl.totalIncomeCY)}
                   </td>
                   <td className="px-6 py-2.5 text-right tabular-nums">
-                    {fmt(pnl.totalIncomePY)}
+                    {fmtScaled(rpnl.totalIncomePY)}
                   </td>
                 </tr>
 
@@ -579,6 +664,7 @@ export const TabFinancialStatements: React.FC<TabFinancialStatementsProps> = ({
                     IV. Expenses
                   </td>
                 </tr>
+                {showFaceRow(rpnl.costOfMaterialsCY, rpnl.costOfMaterialsPY) && (
                 <tr>
                   <td className="px-6 py-2 pl-10 text-slate-700">
                     Cost of Materials / Purchases
@@ -587,12 +673,14 @@ export const TabFinancialStatements: React.FC<TabFinancialStatementsProps> = ({
                     {renderNoteLink('Cost of Materials / Purchases')}
                   </td>
                   <td className="px-6 py-2 text-right tabular-nums font-medium text-slate-900">
-                    {fmt(pnl.costOfMaterialsCY, true)}
+                    {fmtScaled(rpnl.costOfMaterialsCY, true)}
                   </td>
                   <td className="px-6 py-2 text-right tabular-nums text-slate-600">
-                    {fmt(pnl.costOfMaterialsPY, true)}
+                    {fmtScaled(rpnl.costOfMaterialsPY, true)}
                   </td>
                 </tr>
+                )}
+                {showFaceRow(rpnl.changesInInventoriesCY, rpnl.changesInInventoriesPY) && (
                 <tr>
                   <td className="px-6 py-2 pl-10 text-slate-700">
                     Changes in Inventories of Stock-in-Trade
@@ -601,12 +689,14 @@ export const TabFinancialStatements: React.FC<TabFinancialStatementsProps> = ({
                     {renderNoteLink('Changes in Inventories')}
                   </td>
                   <td className="px-6 py-2 text-right tabular-nums font-medium text-slate-900">
-                    {fmt(pnl.changesInInventoriesCY, true)}
+                    {fmtScaled(rpnl.changesInInventoriesCY, true)}
                   </td>
                   <td className="px-6 py-2 text-right tabular-nums text-slate-600">
-                    {fmt(pnl.changesInInventoriesPY, true)}
+                    {fmtScaled(rpnl.changesInInventoriesPY, true)}
                   </td>
                 </tr>
+                )}
+                {showFaceRow(rpnl.employeeBenefitCY, rpnl.employeeBenefitPY) && (
                 <tr>
                   <td className="px-6 py-2 pl-10 text-slate-700">
                     Employee Benefit Expenses
@@ -615,24 +705,28 @@ export const TabFinancialStatements: React.FC<TabFinancialStatementsProps> = ({
                     {renderNoteLink('Employee Benefit Expenses')}
                   </td>
                   <td className="px-6 py-2 text-right tabular-nums font-medium text-slate-900">
-                    {fmt(pnl.employeeBenefitCY, true)}
+                    {fmtScaled(rpnl.employeeBenefitCY, true)}
                   </td>
                   <td className="px-6 py-2 text-right tabular-nums text-slate-600">
-                    {fmt(pnl.employeeBenefitPY, true)}
+                    {fmtScaled(rpnl.employeeBenefitPY, true)}
                   </td>
                 </tr>
+                )}
+                {showFaceRow(rpnl.financeCostsCY, rpnl.financeCostsPY) && (
                 <tr>
                   <td className="px-6 py-2 pl-10 text-slate-700">Finance Costs</td>
                   <td className="px-4 py-2 text-center">
                     {renderNoteLink('Finance Costs')}
                   </td>
                   <td className="px-6 py-2 text-right tabular-nums font-medium text-slate-900">
-                    {fmt(pnl.financeCostsCY, true)}
+                    {fmtScaled(rpnl.financeCostsCY, true)}
                   </td>
                   <td className="px-6 py-2 text-right tabular-nums text-slate-600">
-                    {fmt(pnl.financeCostsPY, true)}
+                    {fmtScaled(rpnl.financeCostsPY, true)}
                   </td>
                 </tr>
+                )}
+                {showFaceRow(rpnl.depreciationCY, rpnl.depreciationPY) && (
                 <tr>
                   <td className="px-6 py-2 pl-10 text-slate-700">
                     Depreciation and Amortisation Expense
@@ -641,32 +735,38 @@ export const TabFinancialStatements: React.FC<TabFinancialStatementsProps> = ({
                     {renderNoteLink('Depreciation & Amortisation')}
                   </td>
                   <td className="px-6 py-2 text-right tabular-nums font-medium text-slate-900">
-                    {fmt(pnl.depreciationCY, true)}
+                    {fmtScaled(rpnl.depreciationCY, true)}
                   </td>
                   <td className="px-6 py-2 text-right tabular-nums text-slate-600">
-                    {fmt(pnl.depreciationPY, true)}
+                    {fmtScaled(rpnl.depreciationPY, true)}
                   </td>
                 </tr>
+                )}
+                {showFaceRow(rpnl.otherExpensesCY, rpnl.otherExpensesPY) && (
                 <tr>
-                  <td className="px-6 py-2 pl-10 text-slate-700">Other Expenses</td>
+                  <td className="px-6 py-2 pl-10 text-slate-700">
+                    Other Expenses
+                    {renderAdjBadge(rounded.adjustments.otherExpenses)}
+                  </td>
                   <td className="px-4 py-2 text-center">
                     {renderNoteLink('Other Expenses')}
                   </td>
                   <td className="px-6 py-2 text-right tabular-nums font-medium text-slate-900">
-                    {fmt(pnl.otherExpensesCY, true)}
+                    {fmtScaled(rpnl.otherExpensesCY, true)}
                   </td>
                   <td className="px-6 py-2 text-right tabular-nums text-slate-600">
-                    {fmt(pnl.otherExpensesPY, true)}
+                    {fmtScaled(rpnl.otherExpensesPY, true)}
                   </td>
                 </tr>
+                )}
                 <tr className="bg-slate-50 font-semibold text-slate-900">
                   <td className="px-6 py-2.5">Total Expenses (IV)</td>
                   <td />
                   <td className="px-6 py-2.5 text-right tabular-nums">
-                    {fmt(pnl.totalExpensesBeforeTaxCY)}
+                    {fmtScaled(rpnl.totalExpensesBeforeTaxCY)}
                   </td>
                   <td className="px-6 py-2.5 text-right tabular-nums">
-                    {fmt(pnl.totalExpensesBeforeTaxPY)}
+                    {fmtScaled(rpnl.totalExpensesBeforeTaxPY)}
                   </td>
                 </tr>
 
@@ -674,34 +774,36 @@ export const TabFinancialStatements: React.FC<TabFinancialStatementsProps> = ({
                   <td className="px-6 py-2.5">V. Profit Before Tax (III - IV)</td>
                   <td />
                   <td className="px-6 py-2.5 text-right tabular-nums">
-                    {fmt(pnl.pbtCY)}
+                    {fmtScaled(rpnl.pbtCY)}
                   </td>
                   <td className="px-6 py-2.5 text-right tabular-nums">
-                    {fmt(pnl.pbtPY)}
+                    {fmtScaled(rpnl.pbtPY)}
                   </td>
                 </tr>
+                {showFaceRow(rpnl.taxExpenseCY, rpnl.taxExpensePY) && (
                 <tr>
                   <td className="px-6 py-2.5 text-slate-700">VI. Tax Expense</td>
                   <td className="px-4 py-2.5 text-center">
                     {renderNoteLink('Tax Expense')}
                   </td>
                   <td className="px-6 py-2.5 text-right tabular-nums text-slate-900">
-                    {fmt(pnl.taxExpenseCY, true)}
+                    {fmtScaled(rpnl.taxExpenseCY, true)}
                   </td>
                   <td className="px-6 py-2.5 text-right tabular-nums text-slate-600">
-                    {fmt(pnl.taxExpensePY, true)}
+                    {fmtScaled(rpnl.taxExpensePY, true)}
                   </td>
                 </tr>
+                )}
                 <tr className="border-y-2 border-slate-800 bg-emerald-50/70 font-bold text-slate-900">
                   <td className="px-6 py-3">
                     VII. Profit / (Loss) for the Year (V - VI)
                   </td>
                   <td />
                   <td className="px-6 py-3 text-right tabular-nums text-emerald-800">
-                    {fmt(pnl.netProfitCY)}
+                    {fmtScaled(rpnl.netProfitCY)}
                   </td>
                   <td className="px-6 py-3 text-right tabular-nums text-emerald-700">
-                    {fmt(pnl.netProfitPY)}
+                    {fmtScaled(rpnl.netProfitPY)}
                   </td>
                 </tr>
               </tbody>
@@ -710,10 +812,33 @@ export const TabFinancialStatements: React.FC<TabFinancialStatementsProps> = ({
         </section>
       )}
 
+      {/* Current Tax & Deferred Tax (AS 22 / Ind AS 12) Calculator */}
+      {(view === 'all' || view === 'pnl') && (
+        <div className="space-y-2">
+          {taxSavedNotice && (
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200">
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              <span>Tax Computation saved to workspace</span>
+            </div>
+          )}
+          <TaxCalculatorPanel
+            config={config}
+            data={taxData}
+            result={bundle.taxResult}
+            onChange={onChangeTaxData}
+            onSave={async (next) => {
+              await onSaveDisclosure('TaxComputation', next);
+              setTaxSavedNotice(true);
+              setTimeout(() => setTaxSavedNotice(false), 2500);
+            }}
+          />
+        </div>
+      )}
+
       {/* 3. CASH FLOW STATEMENT (INDIRECT METHOD) */}
       {(view === 'all' || view === 'cf') && (
         <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
-          <div className="border-b border-slate-200 bg-slate-50 px-6 py-4 flex flex-wrap items-center justify-between gap-2">
+          <div className="border-b border-slate-200 bg-slate-50 px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-2">
             <div>
               <div className="flex items-center gap-2">
                 <ArrowRightLeft className="h-4 w-4 text-sky-600" />
@@ -740,12 +865,12 @@ export const TabFinancialStatements: React.FC<TabFinancialStatementsProps> = ({
             </div>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-sm">
+          <div className="w-full overflow-x-auto -mx-2 px-2">
+            <table className="w-full min-w-[600px] mobile-sticky-table border-collapse text-sm">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50/60 text-xs font-semibold uppercase tracking-wider text-slate-600">
-                  <th className="px-6 py-3 text-left">Particulars</th>
-                  <th className="px-6 py-3 text-right w-44">{config.currentFy}</th>
+                  <th className="sticky left-0 bg-slate-50 z-10 px-4 sm:px-6 py-3 text-left">Particulars</th>
+                  <th className="px-4 sm:px-6 py-3 text-right w-44">{config.currentFy}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">

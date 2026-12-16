@@ -167,9 +167,9 @@ export const ColumnMapperModal: React.FC<ColumnMapperModalProps> = ({
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
-      <div className="max-h-[92vh] w-full max-w-5xl overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-xl">
-        <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-2 sm:p-4 backdrop-blur-xs">
+      <div className="w-[95vw] max-w-4xl max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-xl">
+        <div className="flex items-center justify-between gap-2 border-b border-slate-200 p-4 sm:px-6 sm:py-4">
           <div className="flex items-center gap-2.5">
             <TableProperties className="h-5 w-5 text-indigo-600" />
             <div>
@@ -192,9 +192,9 @@ export const ColumnMapperModal: React.FC<ColumnMapperModalProps> = ({
           </button>
         </div>
 
-        <div className="p-6 space-y-5">
+        <div className="p-4 sm:p-6 space-y-5">
           {/* Primary Column Mapping Grid */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {renderSelect(
               'Ledger Name / Particulars',
               cfg.ledgerNameCol,
@@ -418,8 +418,8 @@ export const ColumnMapperModal: React.FC<ColumnMapperModalProps> = ({
               Parsed Ledgers Preview ({parsedAllRows.length} rows — uncheck any parent
               summary rows before import)
             </h3>
-            <div className="max-h-72 overflow-y-auto rounded-lg border border-slate-200">
-              <table className="w-full border-collapse text-xs">
+            <div className="max-h-72 overflow-x-auto overflow-y-auto rounded-lg border border-slate-200">
+              <table className="w-full min-w-[540px] border-collapse text-xs">
                 <thead className="sticky top-0 z-10 bg-slate-100 text-[11px] font-semibold text-slate-600 border-b border-slate-200">
                   <tr>
                     <th className="px-3 py-2 text-center w-16">Include</th>
@@ -530,11 +530,11 @@ export const ColumnMapperModal: React.FC<ColumnMapperModalProps> = ({
           )}
         </div>
 
-        <div className="flex items-center justify-end gap-3 border-t border-slate-200 bg-slate-50 px-6 py-3.5">
+        <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 border-t border-slate-200 bg-slate-50 p-4 sm:px-6 sm:py-3.5">
           <button
             type="button"
             onClick={onCancel}
-            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+            className="min-h-[40px] w-full sm:w-auto rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
           >
             Cancel
           </button>
@@ -542,7 +542,7 @@ export const ColumnMapperModal: React.FC<ColumnMapperModalProps> = ({
             type="button"
             disabled={importing || !cfg.ledgerNameCol || selectionSummary.includedCount === 0}
             onClick={handleConfirm}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
+            className="min-h-[40px] w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
           >
             <span>
               {importing

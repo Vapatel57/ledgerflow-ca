@@ -4,7 +4,7 @@ export type ConstitutionType =
   | 'LLP'
   | 'Private Limited Company';
 
-export type RoundingUnit = 'Actuals (₹)' | 'Hundreds' | 'Thousands' | 'Lakhs';
+export type RoundingUnit = 'Actuals (₹)' | 'Hundreds' | 'Thousands' | 'Lakhs' | 'Crores';
 
 export type HeadType =
   | "Owners' Funds / Equity"
@@ -128,6 +128,7 @@ export interface MappingRuleRecord {
 export type ScheduleType =
   | 'CapitalMovement'
   | 'FixedAssets'
+  | 'TaxComputation'
   | 'MSMEAgeing'
   | 'ReceivableAgeing'
   | 'RatioExplanations';

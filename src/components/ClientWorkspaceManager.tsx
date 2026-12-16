@@ -52,6 +52,7 @@ const ROUNDING_UNITS: RoundingUnit[] = [
   'Hundreds',
   'Thousands',
   'Lakhs',
+  'Crores',
 ];
 
 export const ClientWorkspaceManager: React.FC<ClientWorkspaceManagerProps> = ({
@@ -119,13 +120,13 @@ export const ClientWorkspaceManager: React.FC<ClientWorkspaceManagerProps> = ({
     <div className="min-h-screen bg-slate-50">
       {/* Top Bar */}
       <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 sm:px-6">
+        <div className="mx-auto flex max-w-6xl flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-4 py-4 sm:px-6">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-900 text-emerald-400 shadow-xs">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-emerald-400 shadow-xs">
               <Scale className="h-5 w-5" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-lg font-bold text-slate-900">LedgerFlow CA</h1>
                 <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200">
                   SQLite Persistence • Schedule III &amp; ICAI NCE
@@ -141,7 +142,7 @@ export const ClientWorkspaceManager: React.FC<ClientWorkspaceManagerProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              className="min-h-[40px] w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
             >
               <span>Return to Active Workspace</span>
               <ArrowRight className="h-3.5 w-3.5" />
@@ -150,11 +151,11 @@ export const ClientWorkspaceManager: React.FC<ClientWorkspaceManagerProps> = ({
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
-        <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+      <main className="mx-auto max-w-6xl px-3 py-5 sm:px-6 sm:py-8">
+        <div className="grid grid-cols-1 gap-6 lg:gap-8 lg:grid-cols-12">
           {/* Left: Create New Client Form */}
           <div className="lg:col-span-5">
-            <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
+            <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-6 shadow-xs">
               <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
                 <Plus className="h-4 w-4 text-indigo-600" />
                 <h2 className="text-sm font-bold text-slate-900">
@@ -230,7 +231,7 @@ export const ClientWorkspaceManager: React.FC<ClientWorkspaceManagerProps> = ({
                   </select>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="mb-1 block text-xs font-semibold text-slate-700">
                       Current Financial Year

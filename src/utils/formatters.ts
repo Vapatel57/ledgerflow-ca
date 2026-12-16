@@ -8,6 +8,8 @@ export function getDivisor(unit: RoundingUnit): number {
       return 1000;
     case 'Lakhs':
       return 100000;
+    case 'Crores':
+      return 10000000;
     case 'Actuals (₹)':
     default:
       return 1;
@@ -22,6 +24,8 @@ export function getUnitLabel(unit: RoundingUnit): string {
       return '(₹ in Thousands)';
     case 'Lakhs':
       return '(₹ in Lakhs)';
+    case 'Crores':
+      return '(₹ in Crores)';
     case 'Actuals (₹)':
     default:
       return '(Amount in ₹)';

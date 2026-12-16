@@ -8,6 +8,7 @@ import {
   ShieldCheck,
   FileSignature,
   ArrowRight,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { EntityConfig, SignatoryConfig } from '../types/accounting';
 import { FinancialStatementsBundle } from '../utils/financialEngine';
@@ -15,6 +16,10 @@ import { FinancialStatementsBundle } from '../utils/financialEngine';
 interface TabAuditAndExportProps {
   config: EntityConfig;
   bundle: FinancialStatementsBundle;
+  includeCashFlow: boolean;
+  onChangeIncludeCashFlow: (next: boolean) => void;
+  hideZeroRows: boolean;
+  onChangeHideZeroRows: (next: boolean) => void;
   onUpdateSignatory: (next: Partial<SignatoryConfig>) => void;
   onExportExcel: () => void;
   onPrintPdf: () => void;
@@ -24,6 +29,10 @@ interface TabAuditAndExportProps {
 export const TabAuditAndExport: React.FC<TabAuditAndExportProps> = ({
   config,
   bundle,
+  includeCashFlow,
+  onChangeIncludeCashFlow,
+  hideZeroRows,
+  onChangeHideZeroRows,
   onUpdateSignatory,
   onExportExcel,
   onPrintPdf,
@@ -52,11 +61,11 @@ export const TabAuditAndExport: React.FC<TabAuditAndExportProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 w-full md:w-auto">
           <button
             type="button"
             onClick={onExportExcel}
-            className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-xs font-semibold text-white shadow-xs hover:bg-emerald-700 transition-colors cursor-pointer"
+            className="min-h-[40px] w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-xs font-semibold text-white shadow-xs hover:bg-emerald-700 transition-colors cursor-pointer"
           >
             <Download className="h-4 w-4" />
             <span>Export Complete Excel (.xlsx)</span>
@@ -65,11 +74,56 @@ export const TabAuditAndExport: React.FC<TabAuditAndExportProps> = ({
           <button
             type="button"
             onClick={onPrintPdf}
-            className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white shadow-xs hover:bg-slate-800 transition-colors cursor-pointer"
+            className="min-h-[40px] w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white shadow-xs hover:bg-slate-800 transition-colors cursor-pointer"
           >
             <Printer className="h-4 w-4" />
             <span>Print / Save as PDF</span>
           </button>
+        </div>
+      </div>
+
+      {/* Print Package & Display Controls */}
+      <div className="rounded-xl border border-slate-200 bg-white p-4 sm:px-5 sm:py-4 shadow-xs">
+        <div className="flex items-center gap-2 border-b border-slate-100 pb-2.5 mb-3">
+          <SlidersHorizontal className="h-4 w-4 text-indigo-600" />
+          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">
+            Print Package &amp; Face Statement Controls
+          </h3>
+        </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <label className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 cursor-pointer hover:bg-slate-50">
+            <div>
+              <div className="text-xs font-semibold text-slate-900">
+                Include Cash Flow Statement
+              </div>
+              <div className="text-[11px] text-slate-500">
+                Turn OFF for small entities / MSMEs exempt from Cash Flow Statement in Print PDF.
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={includeCashFlow}
+              onChange={(e) => onChangeIncludeCashFlow(e.target.checked)}
+              className="h-4 w-4 shrink-0 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+            />
+          </label>
+
+          <label className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 cursor-pointer hover:bg-slate-50">
+            <div>
+              <div className="text-xs font-semibold text-slate-900">
+                Hide Zero-Balance Rows on Balance Sheet &amp; P&amp;L Face
+              </div>
+              <div className="text-[11px] text-slate-500">
+                Omits line items where both CY and PY rounded values are 0 on screen &amp; print.
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={hideZeroRows}
+              onChange={(e) => onChangeHideZeroRows(e.target.checked)}
+              className="h-4 w-4 shrink-0 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+            />
+          </label>
         </div>
       </div>
 
@@ -241,7 +295,7 @@ export const TabAuditAndExport: React.FC<TabAuditAndExportProps> = ({
                 &ldquo;As per our report of even date attached&rdquo;
               </p>
 
-              <div className="grid grid-cols-2 gap-6 pt-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-2">
                 <div>
                   <div className="font-bold text-slate-900">
                     For {config.signatory.firmName}

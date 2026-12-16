@@ -1,22 +1,37 @@
 import React from 'react';
 import { EntityConfig } from '../types/accounting';
 import { FinancialStatementsBundle } from '../utils/financialEngine';
+import {
+  computeRoundedStatements,
+  formatScaledValue,
+} from '../utils/roundingEngine';
 import { formatStatementAmount, getUnitLabel } from '../utils/formatters';
 
 interface PrintableReportProps {
   config: EntityConfig;
   bundle: FinancialStatementsBundle;
+  includeCashFlow?: boolean;
+  hideZeroRows?: boolean;
 }
 
 export const PrintableReport: React.FC<PrintableReportProps> = ({
   config,
   bundle,
+  includeCashFlow = true,
+  hideZeroRows = false,
 }) => {
-  const { balanceSheet: bs, pnl, cashFlow: cf, notes, capitalMovement, noteNumberBySubHead } =
+  const { balanceSheet: bs, cashFlow: cf, notes, capitalMovement, noteNumberBySubHead } =
     bundle;
+  const rounded = computeRoundedStatements(bundle, config.roundingUnit);
+  const rbs = rounded.bs;
+  const rpnl = rounded.pnl;
   const unitLabel = getUnitLabel(config.roundingUnit);
   const fmt = (n: number, dashZero = false) =>
     formatStatementAmount(n, config.roundingUnit, dashZero);
+  const fmtScaled = (n: number, dashZero = false) =>
+    formatScaledValue(n, config.roundingUnit, dashZero);
+  const showFaceRow = (cy: number, py: number) =>
+    !hideZeroRows || Math.abs(cy) >= 0.005 || Math.abs(py) >= 0.005;
 
   const noteNo = (sub: keyof typeof noteNumberBySubHead) =>
     noteNumberBySubHead[sub] ?? '—';
@@ -88,86 +103,102 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({
             <tr className="font-semibold">
               <td colSpan={4} className="py-1 px-2">1. {bs.equitySectionTitle}</td>
             </tr>
+            {showFaceRow(rbs.capitalAccountCY, rbs.capitalAccountPY) && (
             <tr>
               <td className="py-1 px-2 pl-6">(a) {bs.capitalLabel}</td>
               <td className="py-1 px-2 text-center">{noteNo('Capital Account')}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(bs.capitalAccountCY)}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(bs.capitalAccountPY)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rbs.capitalAccountCY)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rbs.capitalAccountPY)}</td>
             </tr>
+            )}
+            {showFaceRow(rbs.reservesCY, rbs.reservesPY) && (
             <tr>
               <td className="py-1 px-2 pl-6">(b) Reserves and Surplus</td>
               <td className="py-1 px-2 text-center">{noteNo('Reserves & Surplus')}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(bs.reservesCY)}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(bs.reservesPY)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rbs.reservesCY)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rbs.reservesPY)}</td>
             </tr>
+            )}
             <tr className="font-semibold border-t border-slate-300">
               <td className="py-1 px-2 pl-4">Sub-total</td>
               <td />
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(bs.totalEquityCY)}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(bs.totalEquityPY)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rbs.totalEquityCY)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rbs.totalEquityPY)}</td>
             </tr>
 
             <tr className="font-semibold">
               <td colSpan={4} className="py-1 px-2">2. Non-Current Liabilities</td>
             </tr>
+            {showFaceRow(rbs.longTermBorrowingsCY, rbs.longTermBorrowingsPY) && (
             <tr>
               <td className="py-1 px-2 pl-6">(a) Long-Term Borrowings</td>
               <td className="py-1 px-2 text-center">{noteNo('Long-Term Borrowings')}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(bs.longTermBorrowingsCY, true)}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(bs.longTermBorrowingsPY, true)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rbs.longTermBorrowingsCY, true)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rbs.longTermBorrowingsPY, true)}</td>
             </tr>
+            )}
+            {showFaceRow(rbs.deferredTaxLiabCY, rbs.deferredTaxLiabPY) && (
             <tr>
               <td className="py-1 px-2 pl-6">(b) Deferred Tax Liabilities</td>
               <td className="py-1 px-2 text-center">{noteNo('Deferred Tax Liabilities')}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(bs.deferredTaxLiabCY, true)}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(bs.deferredTaxLiabPY, true)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rbs.deferredTaxLiabCY, true)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rbs.deferredTaxLiabPY, true)}</td>
             </tr>
+            )}
             <tr className="font-semibold border-t border-slate-300">
               <td className="py-1 px-2 pl-4">Sub-total</td>
               <td />
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(bs.totalNonCurrentLiabCY)}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(bs.totalNonCurrentLiabPY)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rbs.totalNonCurrentLiabCY)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rbs.totalNonCurrentLiabPY)}</td>
             </tr>
 
             <tr className="font-semibold">
               <td colSpan={4} className="py-1 px-2">3. Current Liabilities</td>
             </tr>
+            {showFaceRow(rbs.shortTermBorrowingsCY, rbs.shortTermBorrowingsPY) && (
             <tr>
               <td className="py-1 px-2 pl-6">(a) Short-Term Borrowings</td>
               <td className="py-1 px-2 text-center">{noteNo('Short-Term Borrowings')}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(bs.shortTermBorrowingsCY, true)}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(bs.shortTermBorrowingsPY, true)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rbs.shortTermBorrowingsCY, true)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rbs.shortTermBorrowingsPY, true)}</td>
             </tr>
+            )}
+            {showFaceRow(rbs.tradePayablesCY, rbs.tradePayablesPY) && (
             <tr>
               <td className="py-1 px-2 pl-6">(b) Trade Payables (MSME &amp; Others)</td>
               <td className="py-1 px-2 text-center">{noteNo('Trade Payables (MSME / Others)')}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(bs.tradePayablesCY, true)}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(bs.tradePayablesPY, true)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rbs.tradePayablesCY, true)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rbs.tradePayablesPY, true)}</td>
             </tr>
+            )}
+            {showFaceRow(rbs.otherCurrentLiabCY, rbs.otherCurrentLiabPY) && (
             <tr>
               <td className="py-1 px-2 pl-6">(c) Other Current Liabilities</td>
               <td className="py-1 px-2 text-center">{noteNo('Other Current Liabilities')}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(bs.otherCurrentLiabCY, true)}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(bs.otherCurrentLiabPY, true)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rbs.otherCurrentLiabCY, true)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rbs.otherCurrentLiabPY, true)}</td>
             </tr>
+            )}
+            {showFaceRow(rbs.shortTermProvisionsCY, rbs.shortTermProvisionsPY) && (
             <tr>
               <td className="py-1 px-2 pl-6">(d) Short-Term Provisions</td>
               <td className="py-1 px-2 text-center">{noteNo('Short-Term Provisions')}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(bs.shortTermProvisionsCY, true)}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(bs.shortTermProvisionsPY, true)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rbs.shortTermProvisionsCY, true)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rbs.shortTermProvisionsPY, true)}</td>
             </tr>
+            )}
             <tr className="font-semibold border-t border-slate-300">
               <td className="py-1 px-2 pl-4">Sub-total</td>
               <td />
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(bs.totalCurrentLiabCY)}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(bs.totalCurrentLiabPY)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rbs.totalCurrentLiabCY)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rbs.totalCurrentLiabPY)}</td>
             </tr>
 
             <tr className="border-y-2 border-slate-900 font-bold bg-slate-100">
               <td className="py-1.5 px-2">TOTAL EQUITY AND LIABILITIES</td>
               <td />
-              <td className="py-1.5 px-2 text-right tabular-nums">{fmt(bs.totalEquityAndLiabilitiesCY)}</td>
-              <td className="py-1.5 px-2 text-right tabular-nums">{fmt(bs.totalEquityAndLiabilitiesPY)}</td>
+              <td className="py-1.5 px-2 text-right tabular-nums">{fmtScaled(rbs.totalEquityAndLiabilitiesCY)}</td>
+              <td className="py-1.5 px-2 text-right tabular-nums">{fmtScaled(rbs.totalEquityAndLiabilitiesPY)}</td>
             </tr>
 
             <tr className="font-bold bg-slate-50">
@@ -176,76 +207,92 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({
             <tr className="font-semibold">
               <td colSpan={4} className="py-1 px-2">1. Non-Current Assets</td>
             </tr>
+            {showFaceRow(rbs.ppeCY, rbs.ppePY) && (
             <tr>
               <td className="py-1 px-2 pl-6">(a) Property, Plant &amp; Equipment (Net)</td>
               <td className="py-1 px-2 text-center">{noteNo('Property, Plant & Equipment (PPE)')}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(bs.ppeCY, true)}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(bs.ppePY, true)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rbs.ppeCY, true)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rbs.ppePY, true)}</td>
             </tr>
+            )}
+            {showFaceRow(rbs.nonCurrentInvestmentsCY, rbs.nonCurrentInvestmentsPY) && (
             <tr>
               <td className="py-1 px-2 pl-6">(b) Non-Current Investments</td>
               <td className="py-1 px-2 text-center">{noteNo('Non-Current Investments')}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(bs.nonCurrentInvestmentsCY, true)}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(bs.nonCurrentInvestmentsPY, true)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rbs.nonCurrentInvestmentsCY, true)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rbs.nonCurrentInvestmentsPY, true)}</td>
             </tr>
+            )}
+            {showFaceRow(rbs.longTermLoansAdvCY, rbs.longTermLoansAdvPY) && (
             <tr>
               <td className="py-1 px-2 pl-6">(c) Long-Term Loans &amp; Advances</td>
               <td className="py-1 px-2 text-center">{noteNo('Long-Term Loans & Advances')}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(bs.longTermLoansAdvCY, true)}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(bs.longTermLoansAdvPY, true)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rbs.longTermLoansAdvCY, true)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rbs.longTermLoansAdvPY, true)}</td>
             </tr>
+            )}
             <tr className="font-semibold border-t border-slate-300">
               <td className="py-1 px-2 pl-4">Sub-total</td>
               <td />
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(bs.totalNonCurrentAssetsCY)}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(bs.totalNonCurrentAssetsPY)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rbs.totalNonCurrentAssetsCY)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rbs.totalNonCurrentAssetsPY)}</td>
             </tr>
 
             <tr className="font-semibold">
               <td colSpan={4} className="py-1 px-2">2. Current Assets</td>
             </tr>
+            {showFaceRow(rbs.inventoriesCY, rbs.inventoriesPY) && (
             <tr>
               <td className="py-1 px-2 pl-6">(a) Inventories</td>
               <td className="py-1 px-2 text-center">{noteNo('Inventories')}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(bs.inventoriesCY, true)}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(bs.inventoriesPY, true)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rbs.inventoriesCY, true)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rbs.inventoriesPY, true)}</td>
             </tr>
+            )}
+            {showFaceRow(rbs.tradeReceivablesCY, rbs.tradeReceivablesPY) && (
             <tr>
               <td className="py-1 px-2 pl-6">(b) Trade Receivables</td>
               <td className="py-1 px-2 text-center">{noteNo('Trade Receivables')}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(bs.tradeReceivablesCY, true)}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(bs.tradeReceivablesPY, true)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rbs.tradeReceivablesCY, true)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rbs.tradeReceivablesPY, true)}</td>
             </tr>
+            )}
+            {showFaceRow(rbs.cashAndBankCY, rbs.cashAndBankPY) && (
             <tr>
               <td className="py-1 px-2 pl-6">(c) Cash and Cash Equivalents</td>
               <td className="py-1 px-2 text-center">{noteNo('Cash & Cash Equivalents')}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(bs.cashAndBankCY, true)}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(bs.cashAndBankPY, true)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rbs.cashAndBankCY, true)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rbs.cashAndBankPY, true)}</td>
             </tr>
+            )}
+            {showFaceRow(rbs.shortTermLoansAdvCY, rbs.shortTermLoansAdvPY) && (
             <tr>
               <td className="py-1 px-2 pl-6">(d) Short-Term Loans &amp; Advances</td>
               <td className="py-1 px-2 text-center">{noteNo('Short-Term Loans & Advances')}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(bs.shortTermLoansAdvCY, true)}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(bs.shortTermLoansAdvPY, true)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rbs.shortTermLoansAdvCY, true)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rbs.shortTermLoansAdvPY, true)}</td>
             </tr>
+            )}
+            {showFaceRow(rbs.otherCurrentAssetsCY, rbs.otherCurrentAssetsPY) && (
             <tr>
               <td className="py-1 px-2 pl-6">(e) Other Current Assets</td>
               <td className="py-1 px-2 text-center">{noteNo('Other Current Assets')}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(bs.otherCurrentAssetsCY, true)}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(bs.otherCurrentAssetsPY, true)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rbs.otherCurrentAssetsCY, true)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rbs.otherCurrentAssetsPY, true)}</td>
             </tr>
+            )}
             <tr className="font-semibold border-t border-slate-300">
               <td className="py-1 px-2 pl-4">Sub-total</td>
               <td />
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(bs.totalCurrentAssetsCY)}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(bs.totalCurrentAssetsPY)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rbs.totalCurrentAssetsCY)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rbs.totalCurrentAssetsPY)}</td>
             </tr>
 
             <tr className="border-y-2 border-slate-900 font-bold bg-slate-100">
               <td className="py-1.5 px-2">TOTAL ASSETS</td>
               <td />
-              <td className="py-1.5 px-2 text-right tabular-nums">{fmt(bs.totalAssetsCY)}</td>
-              <td className="py-1.5 px-2 text-right tabular-nums">{fmt(bs.totalAssetsPY)}</td>
+              <td className="py-1.5 px-2 text-right tabular-nums">{fmtScaled(rbs.totalAssetsCY)}</td>
+              <td className="py-1.5 px-2 text-right tabular-nums">{fmtScaled(rbs.totalAssetsPY)}</td>
             </tr>
           </tbody>
         </table>
@@ -272,90 +319,109 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({
             </tr>
           </thead>
           <tbody>
+            {showFaceRow(rpnl.revenueFromOpsCY, rpnl.revenueFromOpsPY) && (
             <tr>
               <td className="py-1 px-2">I. Revenue from Operations</td>
               <td className="py-1 px-2 text-center">{noteNo('Revenue from Operations')}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(pnl.revenueFromOpsCY)}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(pnl.revenueFromOpsPY)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rpnl.revenueFromOpsCY)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rpnl.revenueFromOpsPY)}</td>
             </tr>
+            )}
+            {showFaceRow(rpnl.otherIncomeCY, rpnl.otherIncomePY) && (
             <tr>
               <td className="py-1 px-2">II. Other Income</td>
               <td className="py-1 px-2 text-center">{noteNo('Other Income')}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(pnl.otherIncomeCY, true)}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(pnl.otherIncomePY, true)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rpnl.otherIncomeCY, true)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rpnl.otherIncomePY, true)}</td>
             </tr>
+            )}
             <tr className="font-bold border-t border-slate-300 bg-slate-50">
               <td className="py-1 px-2">III. Total Income (I + II)</td>
               <td />
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(pnl.totalIncomeCY)}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(pnl.totalIncomePY)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rpnl.totalIncomeCY)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rpnl.totalIncomePY)}</td>
             </tr>
             <tr className="font-semibold">
               <td colSpan={4} className="py-1 px-2">IV. Expenses</td>
             </tr>
+            {showFaceRow(rpnl.costOfMaterialsCY, rpnl.costOfMaterialsPY) && (
             <tr>
               <td className="py-1 px-2 pl-6">Cost of Materials / Purchases</td>
               <td className="py-1 px-2 text-center">{noteNo('Cost of Materials / Purchases')}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(pnl.costOfMaterialsCY, true)}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(pnl.costOfMaterialsPY, true)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rpnl.costOfMaterialsCY, true)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rpnl.costOfMaterialsPY, true)}</td>
             </tr>
+            )}
+            {showFaceRow(rpnl.changesInInventoriesCY, rpnl.changesInInventoriesPY) && (
             <tr>
               <td className="py-1 px-2 pl-6">Changes in Inventories</td>
               <td className="py-1 px-2 text-center">{noteNo('Changes in Inventories')}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(pnl.changesInInventoriesCY, true)}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(pnl.changesInInventoriesPY, true)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rpnl.changesInInventoriesCY, true)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rpnl.changesInInventoriesPY, true)}</td>
             </tr>
+            )}
+            {showFaceRow(rpnl.employeeBenefitCY, rpnl.employeeBenefitPY) && (
             <tr>
               <td className="py-1 px-2 pl-6">Employee Benefit Expenses</td>
               <td className="py-1 px-2 text-center">{noteNo('Employee Benefit Expenses')}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(pnl.employeeBenefitCY, true)}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(pnl.employeeBenefitPY, true)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rpnl.employeeBenefitCY, true)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rpnl.employeeBenefitPY, true)}</td>
             </tr>
+            )}
+            {showFaceRow(rpnl.financeCostsCY, rpnl.financeCostsPY) && (
             <tr>
               <td className="py-1 px-2 pl-6">Finance Costs</td>
               <td className="py-1 px-2 text-center">{noteNo('Finance Costs')}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(pnl.financeCostsCY, true)}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(pnl.financeCostsPY, true)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rpnl.financeCostsCY, true)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rpnl.financeCostsPY, true)}</td>
             </tr>
+            )}
+            {showFaceRow(rpnl.depreciationCY, rpnl.depreciationPY) && (
             <tr>
               <td className="py-1 px-2 pl-6">Depreciation &amp; Amortisation</td>
               <td className="py-1 px-2 text-center">{noteNo('Depreciation & Amortisation')}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(pnl.depreciationCY, true)}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(pnl.depreciationPY, true)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rpnl.depreciationCY, true)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rpnl.depreciationPY, true)}</td>
             </tr>
+            )}
+            {showFaceRow(rpnl.otherExpensesCY, rpnl.otherExpensesPY) && (
             <tr>
               <td className="py-1 px-2 pl-6">Other Expenses</td>
               <td className="py-1 px-2 text-center">{noteNo('Other Expenses')}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(pnl.otherExpensesCY, true)}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(pnl.otherExpensesPY, true)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rpnl.otherExpensesCY, true)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rpnl.otherExpensesPY, true)}</td>
             </tr>
+            )}
             <tr className="font-semibold border-t border-slate-300">
               <td className="py-1 px-2">Total Expenses (IV)</td>
               <td />
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(pnl.totalExpensesBeforeTaxCY)}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(pnl.totalExpensesBeforeTaxPY)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rpnl.totalExpensesBeforeTaxCY)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rpnl.totalExpensesBeforeTaxPY)}</td>
             </tr>
             <tr className="font-semibold">
               <td className="py-1 px-2">V. Profit Before Tax (III - IV)</td>
               <td />
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(pnl.pbtCY)}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(pnl.pbtPY)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rpnl.pbtCY)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rpnl.pbtPY)}</td>
             </tr>
+            {showFaceRow(rpnl.taxExpenseCY, rpnl.taxExpensePY) && (
             <tr>
               <td className="py-1 px-2">VI. Tax Expense</td>
               <td className="py-1 px-2 text-center">{noteNo('Tax Expense')}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(pnl.taxExpenseCY, true)}</td>
-              <td className="py-1 px-2 text-right tabular-nums">{fmt(pnl.taxExpensePY, true)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rpnl.taxExpenseCY, true)}</td>
+              <td className="py-1 px-2 text-right tabular-nums">{fmtScaled(rpnl.taxExpensePY, true)}</td>
             </tr>
+            )}
             <tr className="border-y-2 border-slate-900 font-bold bg-slate-100">
               <td className="py-1.5 px-2">VII. Net Profit / (Loss) for the Year (V - VI)</td>
               <td />
-              <td className="py-1.5 px-2 text-right tabular-nums">{fmt(pnl.netProfitCY)}</td>
-              <td className="py-1.5 px-2 text-right tabular-nums">{fmt(pnl.netProfitPY)}</td>
+              <td className="py-1.5 px-2 text-right tabular-nums">{fmtScaled(rpnl.netProfitCY)}</td>
+              <td className="py-1.5 px-2 text-right tabular-nums">{fmtScaled(rpnl.netProfitPY)}</td>
             </tr>
           </tbody>
         </table>
 
+        {includeCashFlow && (
         <div className="mt-6">
           <h3 className="text-sm font-bold border-b border-slate-800 pb-1">
             Cash Flow Statement (Indirect Method) — {config.currentFy} {unitLabel}
@@ -389,6 +455,7 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({
             </tbody>
           </table>
         </div>
+        )}
 
         <SignatureBlock />
       </div>

@@ -1,9 +1,29 @@
 @import "tailwindcss";
 
 @layer base {
+  html,
+  body {
+    overflow-x: hidden;
+  }
+
   body {
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  /* Prevent iOS Safari auto-zoom on mobile inputs while keeping compact desktop sizing */
+  input:not([type='checkbox']):not([type='radio']),
+  select,
+  textarea {
+    font-size: 1rem;
+  }
+
+  @media (min-width: 640px) {
+    input:not([type='checkbox']):not([type='radio']),
+    select,
+    textarea {
+      font-size: 0.875rem;
+    }
   }
 
   .tabular-nums {
@@ -68,4 +88,20 @@
 
 .print-only {
   display: none;
+}
+
+@layer components {
+  .mobile-sticky-table th:first-child,
+  .mobile-sticky-table td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 10;
+    background-color: #ffffff;
+  }
+
+  .mobile-sticky-table thead th:first-child,
+  .mobile-sticky-table tfoot td:first-child {
+    background-color: #f8fafc;
+    z-index: 20;
+  }
 }
