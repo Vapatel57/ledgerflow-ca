@@ -571,7 +571,7 @@ export function App() {
   }[] = [
     {
       id: 'tb',
-      label: 'Tab 1: Trial Balance & Mapping',
+      label: '1. Trial Balance',
       icon: FileSpreadsheet,
       badge:
         bundle.tbTotals.unmappedCount > 0
@@ -583,20 +583,20 @@ export function App() {
     },
     {
       id: 'statements',
-      label: 'Tab 2: Balance Sheet & P&L',
+      label: '2. BS & P&L',
       icon: Landmark,
       badge: consolidationMode && consolidationUnits.length > 0 ? 'Consolidated' : undefined,
       badgeTone: 'indigo',
     },
     {
       id: 'notes',
-      label: 'Tab 3: Notes & Disclosures',
+      label: '3. Notes',
       icon: ListOrdered,
       badge: bundle.notes.length > 0 ? `${bundle.notes.length}` : undefined,
     },
     {
       id: 'consolidation',
-      label: 'Tab 4: Consolidation',
+      label: '4. Consolidation',
       icon: GitMerge,
       badge:
         consolidationUnits.length > 0
@@ -606,21 +606,21 @@ export function App() {
     },
     {
       id: 'itr',
-      label: 'Tab 5: ITR Schedules & Export',
+      label: '5. ITR Schedules',
       icon: FileText,
       badge: itrSchedule.formType,
       badgeTone: 'indigo',
     },
     {
       id: 'diff',
-      label: 'Tab 6: Version Comparison',
+      label: '6. Version Diff',
       icon: GitCompare,
       badge: prevVersionNumber ? `${changedCount} diff` : undefined,
       badgeTone: 'indigo',
     },
     {
       id: 'audit',
-      label: 'Tab 7: Check Sheet & Export',
+      label: '7. Audit & Export',
       icon: ClipboardCheck,
     },
   ];
@@ -642,7 +642,7 @@ export function App() {
       {/* Tab Navigation Bar */}
       <nav className="no-print border-b border-slate-200 bg-white">
         <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8">
-          <div className="flex overflow-x-auto whitespace-nowrap gap-2 py-2 pb-2">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-1.5 py-2">
             {tabs.map((tab) => {
               const Icon = tab.icon;
               const isActive = activeTab === tab.id;
@@ -651,14 +651,16 @@ export function App() {
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`inline-flex shrink-0 min-h-[40px] items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-all cursor-pointer ${
+                  className={`inline-flex min-h-[38px] items-center justify-between sm:justify-start gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
                     isActive
                       ? 'bg-slate-900 text-white shadow-xs'
-                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                      : 'bg-slate-50/80 sm:bg-transparent text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                   }`}
                 >
-                  <Icon className="h-3.5 w-3.5" />
-                  <span>{tab.label}</span>
+                  <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
+                    <Icon className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">{tab.label}</span>
+                  </span>
                   {tab.badge !== undefined && (
                     <span
                       className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${

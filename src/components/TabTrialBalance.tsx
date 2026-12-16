@@ -553,20 +553,20 @@ export const TabTrialBalance: React.FC<TabTrialBalanceProps> = ({
               <table className="w-full border-collapse text-left text-xs">
                 <thead className="sticky top-0 z-10 bg-slate-100 text-[11px] font-semibold uppercase tracking-wider text-slate-600 border-b border-slate-200">
                   <tr>
-                    <th className="px-3 py-2.5 min-w-[190px]">Ledger Name</th>
-                    <th className="px-3 py-2.5 min-w-[140px]">Tally Group</th>
-                    <th className="px-3 py-2.5 text-right min-w-[105px]">Opening</th>
-                    <th className="px-3 py-2.5 text-right min-w-[95px]">Debit</th>
-                    <th className="px-3 py-2.5 text-right min-w-[95px]">Credit</th>
-                    <th className="px-3 py-2.5 text-right min-w-[115px]">
+                    <th className="px-2.5 py-2.5 min-w-[155px]">Ledger Name</th>
+                    <th className="px-2 py-2.5 min-w-[115px]">Tally Group</th>
+                    <th className="px-2 py-2.5 text-right min-w-[72px]">Opening</th>
+                    <th className="px-2 py-2.5 text-right min-w-[78px]">Debit</th>
+                    <th className="px-2 py-2.5 text-right min-w-[78px]">Credit</th>
+                    <th className="px-2 py-2.5 text-right min-w-[98px]">
                       Closing ({config.currentFy})
                     </th>
-                    <th className="px-3 py-2.5 text-right min-w-[115px]">
-                      Prev Yr ({config.previousFy})
+                    <th className="px-2 py-2.5 text-right min-w-[78px]">
+                      Prev ({config.previousFy})
                     </th>
-                    <th className="px-3 py-2.5 min-w-[115px]">Confidence</th>
-                    <th className="px-3 py-2.5 min-w-[180px]">Schedule III Head</th>
-                    <th className="px-3 py-2.5 min-w-[205px]">Sub-Head</th>
+                    <th className="px-2 py-2.5 min-w-[95px]">Status</th>
+                    <th className="px-2 py-2.5 min-w-[160px]">Schedule III Head</th>
+                    <th className="px-2 py-2.5 min-w-[175px]">Sub-Head</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
