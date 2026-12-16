@@ -260,18 +260,14 @@ app.get('/api/versions/:versionId', async (req, res) => {
     return;
   }
 
-  let prevVersion: (typeof version) | null = null;
-  if (version.versionNumber > 1) {
-    prevVersion = await prisma.trialBalanceVersion.findUnique({
-      where: {
-        financialYearId_versionNumber: {
-          financialYearId: version.financialYearId,
-          versionNumber: version.versionNumber - 1,
-        },
-      },
-      include: { ledgers: true },
-    });
-  }
+  const prevVersion = await prisma.trialBalanceVersion.findFirst({
+    where: {
+      financialYearId: version.financialYearId,
+      versionNumber: { lt: version.versionNumber },
+    },
+    orderBy: { versionNumber: 'desc' },
+    include: { ledgers: true },
+  });
 
   const diff = prevVersion
     ? computeVersionDiff(version.ledgers, prevVersion.ledgers)
@@ -282,6 +278,31 @@ app.get('/api/versions/:versionId', async (req, res) => {
     prevVersionNumber: prevVersion?.versionNumber ?? null,
     diff,
   });
+});
+
+app.delete('/api/versions/:versionId', async (req, res) => {
+  try {
+    const existing = await prisma.trialBalanceVersion.findUnique({
+      where: { id: req.params.versionId },
+      select: { id: true, financialYearId: true, versionNumber: true },
+    });
+    if (!existing) {
+      res.status(404).json({ error: 'TrialBalanceVersion not found.' });
+      return;
+    }
+    await prisma.trialBalanceVersion.delete({
+      where: { id: existing.id },
+    });
+    res.json({
+      deleted: true,
+      financialYearId: existing.financialYearId,
+      versionNumber: existing.versionNumber,
+    });
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : 'Failed to delete Trial Balance version.',
+    });
+  }
 });
 
 app.post('/api/financial-years/:fyId/import', async (req, res) => {
@@ -475,18 +496,14 @@ app.post('/api/versions/:versionId/adjustments', async (req, res) => {
       });
     });
 
-    let prevVersion = null;
-    if (updatedVersion.versionNumber > 1) {
-      prevVersion = await prisma.trialBalanceVersion.findUnique({
-        where: {
-          financialYearId_versionNumber: {
-            financialYearId: updatedVersion.financialYearId,
-            versionNumber: updatedVersion.versionNumber - 1,
-          },
-        },
-        include: { ledgers: true },
-      });
-    }
+    const prevVersion = await prisma.trialBalanceVersion.findFirst({
+      where: {
+        financialYearId: updatedVersion.financialYearId,
+        versionNumber: { lt: updatedVersion.versionNumber },
+      },
+      orderBy: { versionNumber: 'desc' },
+      include: { ledgers: true },
+    });
 
     const diff = prevVersion
       ? computeVersionDiff(updatedVersion.ledgers, prevVersion.ledgers)

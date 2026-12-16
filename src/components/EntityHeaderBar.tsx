@@ -6,6 +6,7 @@ import {
   Scale,
   FolderKanban,
   Layers,
+  Trash2,
 } from 'lucide-react';
 import {
   ConstitutionType,
@@ -21,6 +22,7 @@ interface EntityHeaderBarProps {
   activeVersion: TrialBalanceVersionSummary | null;
   versions: TrialBalanceVersionSummary[];
   onSelectVersion: (versionId: string) => void;
+  onDeleteVersion: (versionId: string) => Promise<void>;
   onChangeConfig: (next: Partial<EntityConfig>) => void;
   onOpenClientManager: () => void;
   balanceSheet: BalanceSheetData;
@@ -48,6 +50,7 @@ export const EntityHeaderBar: React.FC<EntityHeaderBarProps> = ({
   activeVersion,
   versions,
   onSelectVersion,
+  onDeleteVersion,
   onChangeConfig,
   onOpenClientManager,
   balanceSheet,
@@ -127,6 +130,26 @@ export const EntityHeaderBar: React.FC<EntityHeaderBarProps> = ({
                   </option>
                 ))}
               </select>
+            )}
+
+            {activeVersion && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (
+                    window.confirm(
+                      `Delete Trial Balance v${activeVersion.versionNumber} (${activeVersion.sourceType})? This cannot be undone.`
+                    )
+                  ) {
+                    onDeleteVersion(activeVersion.id);
+                  }
+                }}
+                title={`Delete TB v${activeVersion.versionNumber}`}
+                className="min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50/70 px-2.5 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 transition-colors cursor-pointer"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span className="hidden lg:inline">Delete v{activeVersion.versionNumber}</span>
+              </button>
             )}
 
             <button

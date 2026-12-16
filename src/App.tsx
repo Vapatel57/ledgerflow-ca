@@ -534,6 +534,13 @@ export function App() {
     setShowAdjustmentModal(false);
   };
 
+  const handleDeleteVersion = async (versionId: string) => {
+    if (!activeFyId) return;
+    await api.deleteVersion(versionId);
+    await loadWorkspaceData(activeFyId);
+    setActiveTab('tb');
+  };
+
   // Show Client Workspace Manager when no active client/FY or user opens manager
   if (showClientManager || !activeClient || !activeFy) {
     return (
@@ -632,6 +639,7 @@ export function App() {
         activeVersion={activeVersion}
         versions={versions}
         onSelectVersion={loadVersionDetail}
+        onDeleteVersion={handleDeleteVersion}
         onChangeConfig={handleChangeConfig}
         onOpenClientManager={() => setShowClientManager(true)}
         balanceSheet={bundle.balanceSheet}
@@ -803,6 +811,7 @@ export function App() {
             prevVersionNumber={prevVersionNumber}
             diffRows={diffRows}
             onSelectVersion={loadVersionDetail}
+            onDeleteVersion={handleDeleteVersion}
           />
         )}
 

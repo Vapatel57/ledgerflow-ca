@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { GitCompare, PlusCircle, MinusCircle, Edit3, CheckCircle2 } from 'lucide-react';
+import { GitCompare, PlusCircle, MinusCircle, Edit3, CheckCircle2, Trash2 } from 'lucide-react';
 import { TrialBalanceVersionSummary, VersionDiffRow } from '../types/accounting';
 import { formatTBAmount } from '../utils/formatters';
 
@@ -9,6 +9,7 @@ interface TabVersionComparisonProps {
   prevVersionNumber: number | null;
   diffRows: VersionDiffRow[];
   onSelectVersion: (versionId: string) => void;
+  onDeleteVersion: (versionId: string) => Promise<void>;
 }
 
 type DiffFilter = 'all' | 'changed' | 'New' | 'Modified' | 'Removed';
@@ -19,6 +20,7 @@ export const TabVersionComparison: React.FC<TabVersionComparisonProps> = ({
   prevVersionNumber,
   diffRows,
   onSelectVersion,
+  onDeleteVersion,
 }) => {
   const [filter, setFilter] = useState<DiffFilter>('changed');
 
@@ -72,7 +74,7 @@ export const TabVersionComparison: React.FC<TabVersionComparisonProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <label className="text-xs font-semibold text-slate-600">
             Inspect Version:
           </label>
@@ -87,6 +89,22 @@ export const TabVersionComparison: React.FC<TabVersionComparisonProps> = ({
               </option>
             ))}
           </select>
+          <button
+            type="button"
+            onClick={() => {
+              if (
+                window.confirm(
+                  `Delete Trial Balance v${activeVersion.versionNumber} (${activeVersion.sourceType})?`
+                )
+              ) {
+                onDeleteVersion(activeVersion.id);
+              }
+            }}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 cursor-pointer"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            <span>Delete v{activeVersion.versionNumber}</span>
+          </button>
         </div>
       </div>
 

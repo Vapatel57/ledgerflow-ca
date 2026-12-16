@@ -114,6 +114,12 @@ export const api = {
   getVersion: (versionId: string) =>
     requestJson<ImportVersionResponse>(`/api/versions/${versionId}`),
 
+  deleteVersion: (versionId: string) =>
+    requestJson<{ deleted: boolean; financialYearId: string; versionNumber: number }>(
+      `/api/versions/${versionId}`,
+      { method: 'DELETE' }
+    ),
+
   importTrialBalance: (
     fyId: string,
     sourceType: string,
